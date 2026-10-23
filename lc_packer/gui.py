@@ -20,6 +20,7 @@ from .app import (CONFIG_PATH, FIELDS, ROOT, build_from_settings, capture_from_s
 from .diagnostics import check_environment
 from . import __version__
 from .builtin_templates import load_templates, template_path
+from .runtime_profiles import V46_PROFILE
 from .templates import inspect_template
 from .toolchain import ToolInstallError, install_packages, load_catalog, package_status
 
@@ -31,7 +32,7 @@ PAGE_HINTS = ("导入 MQ 脚本（.mq）/兼容 MQB 工程包，生成已签名 
 CHECK_TITLES = {"python": "Python 运行时", "qt": "Qt / PySide6 界面", "java": "Java / JDK",
                 "apktool": "APK 构建工具", "aapt": "APK 资源检查", "zipalign": "APK 对齐工具",
                 "apksigner": "APK 签名工具", "assistant": "手机助手版本", "template": "模板与 ABI",
-                "compiled": "编译文件", "compatibility": "编译文件与模板匹配", "signing": "签名配置",
+                "compiled": "编译文件", "compatibility": "编译文件与模板匹配", "publication": "发布信息", "signing": "签名配置",
                 "workspace": "构建目录", "output": "输出路径", "automatic_compilation": "自动源码编译入口",
                 "adb": "ADB 工具与服务", "device": "设备连接状态", "device_abi": "设备 ABI 匹配"}
 CHECK_STATUS = {"pass": "通过", "warning": "提示", "error": "错误"}
@@ -275,7 +276,9 @@ class PackerWindow(QMainWindow):
         try:
             self.builtin_templates = load_templates()
             for item in self.builtin_templates:
-                state = "已验证" if item["verified"] else "未实测"
+                is_v46 = item.get("runtime_profile") == V46_PROFILE or item["format"] == "eflc"
+                state = ("待配置发布信息 / 设备未实测" if is_v46 else
+                         "已验证" if item["verified"] else "未实测")
                 self.template_combo.addItem(f"{item['label']} · {state}", item["id"])
             self.template_combo.setCurrentIndex(-1)
         except (OSError, ValueError) as exc:
@@ -302,7 +305,9 @@ class PackerWindow(QMainWindow):
                           if selected else "请选择内置模板，或浏览外部 APK / APKM 模板。")
             return
         item = self.builtin_templates[index]
-        scope = ("已验证记录（此前）：旧 510 模板 + 3.7.2 LC，在雷电 9 运行；本次清理后仅构建验证，其他设备与功能未实测。"
+        is_v46 = item.get("runtime_profile") == V46_PROFILE or item["format"] == "eflc"
+        scope = ("4.6 / EFLC：待配置发布信息；设备未实测。识别运行时和格式不代表服务端授权有效或脚本可以运行。" if is_v46 else
+                 "已验证记录（此前）：旧 510 模板 + 3.7.2 LC，在雷电 9 运行；本次清理后仅构建验证，其他设备与功能未实测。"
                  if item["verified"] else "未实测：名称特征依据原文件名，不代表运行兼容性，请先验证目标设备。")
         label.setText(f"{scope}\n{item['label']} · {item['file']}\n{item['description']}\n"
                       f"模板 ABI：{', '.join(item['abis']) or '未识别'}；脚本格式：{item['format']}。")
@@ -604,7 +609,10 @@ class PackerWindow(QMainWindow):
         elif kind == "template":
             path, template = result
             if Path(path) == Path(self.edits["template"].text().strip()):
-                self.required(QLabel, "templateSummary").setText(" · ".join(template.abis) or "没有原生 ABI")
+                summary = " · ".join(template.abis) or "没有原生 ABI"
+                if getattr(template, "runtime_profile", "unknown") == V46_PROFILE:
+                    summary = f"4.6 / EFLC · 待检查发布信息 · 设备未实测 · {summary}"
+                self.required(QLabel, "templateSummary").setText(summary)
                 self.set_status("模板检查完成；格式和设备兼容性请运行环境检测")
 
     def populate_report(self):

@@ -91,7 +91,7 @@ class PackagedBuiltinTemplatesTests(unittest.TestCase):
     def test_all_packaged_templates_have_matching_hashes_and_unique_names(self):
         module = importlib.import_module('lc_packer.builtin_templates')
         rows = module.load_templates()
-        self.assertEqual(len(rows), 16)
+        self.assertEqual(len(rows), 17)
         self.assertEqual(rows[0]['id'], 'root-510')
         self.assertEqual([row['id'] for row in rows if row['verified']], ['root-510'])
         for row in rows:
@@ -100,4 +100,24 @@ class PackagedBuiltinTemplatesTests(unittest.TestCase):
                 self.assertEqual(path.name, row['file'])
                 self.assertEqual(path.stat().st_size, row['size'])
                 self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), row['sha256'])
-                self.assertEqual(row['format'], 'old-0a14')
+                self.assertEqual(row['format'], 'eflc' if row['id'] == 'assistant-46' else 'old-0a14')
+
+    def test_v46_candidate_is_clean_identified_and_explicitly_unverified(self):
+        import zipfile
+        from lc_packer.runtime_profiles import V46_PROFILE
+        from lc_packer.templates import inspect_template
+        module = importlib.import_module('lc_packer.builtin_templates')
+        row = next(row for row in module.load_templates() if row['id'] == 'assistant-46')
+        self.assertFalse(row['verified'])
+        self.assertEqual(row['runtime_profile'], V46_PROFILE)
+        self.assertIn('待配置发布信息', row['description'])
+        self.assertIn('设备未实测', row['description'])
+        path = module.template_path(row['id'])
+        info = inspect_template(path)
+        self.assertEqual(info.runtime_profile, V46_PROFILE)
+        self.assertEqual(info.payload_header, b'')
+        with zipfile.ZipFile(path) as archive:
+            self.assertEqual(archive.read('assets/script.prop'), b'{}')
+            self.assertEqual(json.loads(archive.read('assets/script.info')), {'ScriptVersion': '0'})
+            for suffix in ('lc', 'atc', 'uip', 'ui', 'uis', 'rtd'):
+                self.assertEqual(archive.read('assets/script.' + suffix), b'')

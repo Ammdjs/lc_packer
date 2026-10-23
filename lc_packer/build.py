@@ -11,6 +11,8 @@ import zipfile
 
 from .compiler import MAX_ARTIFACT_BYTES
 from .process import ProcessError, run_process
+from .publication import PublicationError, validate_decoded_publication
+from .runtime_profiles import V46_PROFILE
 from .signing import sign_apk
 from .templates import inspect_template, supported_format_pair
 
@@ -67,16 +69,42 @@ def _validate_metadata(metadata):
         raise BuildError("应用名称、版本名称不能为空，版本号必须大于 0")
 
 
-def prepare_decoded(root, project, compiled, metadata):
+def _v46_properties(properties):
+    """Use ASCII JSON escapes for the 4.6 reader's fixed GBK decoding."""
+    if not properties:
+        return b"{}"
+    def invalid_constant(value):
+        raise ValueError(value)
+    for encoding in ("utf-8", "gb18030"):
+        try:
+            value = json.loads(properties.decode(encoding), parse_constant=invalid_constant)
+        except (UnicodeError, ValueError):
+            continue
+        if isinstance(value, dict):
+            return json.dumps(value, ensure_ascii=True, allow_nan=False,
+                              separators=(',', ':')).encode('ascii')
+        break
+    raise BuildError("4.6 的 script.prop 必须是 UTF-8 或 GB18030 编码的有效 JSON 对象")
+
+
+def prepare_decoded(root, project, compiled, metadata, *, runtime_profile="old-0a14"):
     """Edit only an owned decoded tree; leave opaque runtime metadata untouched."""
     _validate_metadata(metadata)
     data = _payload(compiled)
+    if runtime_profile == V46_PROFILE:
+        # These are the exact asset paths consumed by the 4.6 start loader.
+        # Retain supplied resource bytes and leave opaque script.info untouched.
+        resources = {"script.lc": data, "script.prop": _v46_properties(project.properties),
+                     "script.uip": project.ui or b"", "script.atc": project.attachments or b"",
+                     "script.rtd": b"", "script.ui": b"", "script.uis": b"", "out_script.lc": b""}
+    else:
+        resources = {"script.lc": data, "script.prop": project.properties or b"",
+                     "script.uip": project.ui or b"", "script.atc": project.attachments or b"",
+                     "script.ui": b"", "script.uis": b"", "script.rtd": b"", "out_script.lc": b""}
     root = Path(root)
     assets = root / "assets"
     assets.mkdir(exist_ok=True)
-    for name, value in {"script.lc": data, "script.prop": project.properties or b"",
-                        "script.uip": project.ui or b"", "script.atc": project.attachments or b"",
-                        "script.ui": b"", "script.uis": b"", "script.rtd": b"", "out_script.lc": b""}.items():
+    for name, value in resources.items():
         (assets / name).write_bytes(value)
     for directory in (root / "META-INF", root / "original" / "META-INF"):
         if directory.exists():
@@ -166,10 +194,17 @@ class BuildService:
             raise BuildError(f"输出目录不存在：{output.parent}")
         _validate_metadata(metadata)
         payload = _payload(compiled)
+        runtime_profile = getattr(template, "runtime_profile", "unknown")
         warnings = []
-        if template.payload_header.startswith(b"\x0a\x14") and payload.startswith(b"eflc"):
+        if runtime_profile == V46_PROFILE and payload.startswith(b"\x0a\x14"):
+            raise BuildError("编译版本不匹配：4.6 模板不能使用旧版 0a14 文件，请使用匹配的 4.6 eflc 编译产物")
+        if runtime_profile != V46_PROFILE and template.payload_header.startswith(b"\x0a\x14") and payload.startswith(b"eflc"):
             raise BuildError("编译版本不匹配：旧模板不能使用 4.6 eflc 文件，请使用匹配的 3.7.2 编译产物")
-        if not supported_format_pair(template.payload_header, payload):
+        if payload.startswith(b"eflc") and runtime_profile != V46_PROFILE:
+            raise BuildError("4.6 EFLC 需要已识别的匹配运行时模板；不能通过允许未知格式跳过运行时和发布信息检查")
+        if runtime_profile == V46_PROFILE and not payload.startswith(b"eflc"):
+            raise BuildError("4.6 模板只接受匹配的 EFLC 编译产物；请重新选择或捕获完整 LC")
+        if not supported_format_pair(template, payload):
             if not acknowledge_unknown_format:
                 raise BuildError("该 LC/模板格式组合尚未验证，请选择已验证组合")
             warnings.append("LC/模板组合未验证；构建成功不代表脚本能够运行")
@@ -177,6 +212,8 @@ class BuildService:
             if not allow_unverified_resources:
                 raise BuildError("此工程含 UIP/附件，当前尚未验证其运行；需明确允许未验证资源后再构建")
             warnings.append("已原样嵌入 UIP/ATC；UI及附件执行尚未验证")
+        if runtime_profile == V46_PROFILE and project.dependencies:
+            raise BuildError("4.6 工程的 Import 插件/命令库嵌入尚未验证，暂不支持构建含 Import 依赖的工程")
         dependencies = {Path(path).name.casefold() for path in dependency_files if Path(path).is_file()}
         missing = [name for name in project.dependencies if name.casefold() not in dependencies]
         if missing:
@@ -192,7 +229,11 @@ class BuildService:
                 staged_template = stage / "template.apk"
                 shutil.copyfile(template.path, staged_template)
                 current_template = inspect_template(staged_template)
-                if current_template.payload_header != template.payload_header or current_template.abis != template.abis:
+                expected_sha = getattr(template, "template_sha256", "")
+                if (current_template.payload_header != template.payload_header
+                        or current_template.abis != template.abis
+                        or getattr(current_template, "runtime_profile", "unknown") != runtime_profile
+                        or expected_sha and getattr(current_template, "template_sha256", "") != expected_sha):
                     raise BuildError("模板在检查后已变化；请重新选择并检查模板")
                 # Inventory validation happened before this point; independently cap
                 # expansion before handing a template to the external extractor.
@@ -204,7 +245,12 @@ class BuildService:
                 decoded, frameworks = stage / "decoded", stage / "frameworks"
                 run = lambda args, name: self.runner(args, stage=name, timeout=self.timeout, log=self.log)
                 run([self.tools.java, "-jar", self.tools.apktool_jar, "d", "-s", "-p", frameworks, "-o", decoded, staged_template], "decode-template")
-                prepare_decoded(decoded, project, compiled, metadata)
+                if runtime_profile == V46_PROFILE:
+                    try:
+                        validate_decoded_publication(decoded)
+                    except PublicationError as exc:
+                        raise BuildError(str(exc)) from exc
+                prepare_decoded(decoded, project, compiled, metadata, runtime_profile=runtime_profile)
                 unsigned, signed = stage / "unsigned.apk", stage / "signed.apk"
                 run([self.tools.java, "-jar", self.tools.apktool_jar, "b", "-p", frameworks, "-o", unsigned, decoded], "build-apk")
                 sign_apk(unsigned, signed, self.tools, signing, runner=self.runner, log=self.log, timeout=self.timeout)
@@ -214,7 +260,15 @@ class BuildService:
                 if not package or package.groups() != (metadata.package_name, str(metadata.version_code), metadata.version_name) or not activity:
                     raise BuildError("最终 APK 包名、版本或启动入口校验失败")
                 with zipfile.ZipFile(signed) as archive:
-                    if hashlib.sha256(archive.read("assets/script.lc")).hexdigest() != compiled.sha256:
+                    # Both identified families load this asset; do not verify an
+                    # alternate output placeholder merely because it contains LC.
+                    payload_asset = {"old-0a14": "assets/script.lc", V46_PROFILE: "assets/script.lc"}.get(
+                        runtime_profile, "assets/script.lc")
+                    try:
+                        final_payload = archive.read(payload_asset)
+                    except KeyError as exc:
+                        raise BuildError("最终 APK 内缺少运行时脚本文件") from exc
+                    if hashlib.sha256(final_payload).hexdigest() != compiled.sha256:
                         raise BuildError("最终 APK 内脚本指纹校验失败")
                 created = False
                 try:

@@ -14,7 +14,9 @@ def self_test(report_path):
     from . import __version__
     from .gui import PackerWindow, UI_DIR
     from .toolchain import load_catalog
-    from .builtin_templates import load_templates
+    from .builtin_templates import load_templates, template_path
+    from .templates import inspect_template
+    from .runtime_profiles import V46_PROFILE
 
     application = QApplication.instance() or QApplication([])
     application.setApplicationName("LC打包")
@@ -43,10 +45,12 @@ def self_test(report_path):
                   "stylesheet_exists": (UI_DIR / "style.qss").is_file(),
                   "catalog_packages": len(load_catalog()),
                   "builtin_template_count": len(load_templates()),
+                  "v46_runtime_profile": inspect_template(template_path('assistant-46')).runtime_profile,
                   "builtin_template_present": (UI_DIR.parent / 'assets/templates/root-510.apk').is_file(),
                   "tool_installer_ui": all(window.findChild(QPushButton, name) is not None for name in
                         ('installToolsButton', 'refreshToolsButton', 'cancelInstallButton'))}
-        result['ok'] = (result['ok'] and result['catalog_packages'] == 4 and result['builtin_template_count'] == 16
+        result['ok'] = (result['ok'] and result['catalog_packages'] == 4 and result['builtin_template_count'] == 17
+                        and result['v46_runtime_profile'] == V46_PROFILE
                         and result['builtin_template_present'] and result['tool_installer_ui'])
         with Path(report_path).open("x", encoding="utf-8") as output:
             json.dump(result, output, ensure_ascii=False, indent=2)

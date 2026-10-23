@@ -1,0 +1,418 @@
+{
+  "schema_version": 1,
+  "profiles": [
+    {
+      "id": "assistant-4.6-eflc",
+      "required_assets": [
+        "assets/script.lc",
+        "assets/script.prop",
+        "assets/script.uip",
+        "assets/script.atc",
+        "assets/script.rtd",
+        "assets/script.info"
+      ],
+      "code": [
+        {
+          "path": "assets/AdDex.4.0.1.dex",
+          "size": 171696,
+          "sha256": "25380360545288fee582ce904d926952f7f0627f8f191b55643e5e876e56da9f"
+        },
+        {
+          "path": "assets/AppReboot.dex",
+          "size": 18212,
+          "sha256": "531b7ce20dcda351ba4d0cb6e4b9f4145326e1b8fd8b1e187cf4db6f5392e5d7"
+        },
+        {
+          "path": "assets/DaemonClient.zip",
+          "size": 753054,
+          "sha256": "2e8718ec1ed2256dd8a82012b063204858e1aea7a3bbe66831761080840abd21"
+        },
+        {
+          "path": "assets/app-release.apk",
+          "size": 1446380,
+          "sha256": "e7ad4ff7e19c855a24a7b2426184a1c59bdf476ad14a6369a83ebc311d9153a3"
+        },
+        {
+          "path": "assets/inject/arm64-v8a/Inject",
+          "size": 21312,
+          "sha256": "354d0d5068e6b5a71672348f9006f73b761799ffde4869b5fc3072553101bd7b"
+        },
+        {
+          "path": "assets/inject/armeabi-v7a/Inject",
+          "size": 21856,
+          "sha256": "e3faacbbb0f4306587b3e88a2a57809d6960b974752f148a2274c8c874a315e5"
+        },
+        {
+          "path": "assets/inject/test.apk",
+          "size": 1393144,
+          "sha256": "6074a61fe1d0f88a4faf6716edef6f9443c6900cdc31004a853db36b769eea57"
+        },
+        {
+          "path": "assets/inject/x86/Inject",
+          "size": 15616,
+          "sha256": "c615537c97ee4e5556fbaeb94ab78741d558c16f5a7f5463a490a04ee07067a8"
+        },
+        {
+          "path": "assets/injectModifyCaptureMode/HigherThanAndroid9/hookzygote.apk",
+          "size": 12061,
+          "sha256": "ab5c86fe304955bec87dfca1226118e01c82daf55b0f7080b169f05ba21540e9"
+        },
+        {
+          "path": "assets/injectModifyCaptureMode/HigherThanAndroid9/x86/inject9",
+          "size": 5146156,
+          "sha256": "8ca764ce87d8ed9d0ab06d6e7f6b928d863905e5ac79058da392797c63e0edd6"
+        },
+        {
+          "path": "assets/injectModifyCaptureMode/HigherThanAndroid9/x86/libyafa.so",
+          "size": 10904,
+          "sha256": "17bf196e74ad13d72068a968a9f8cb48994133208c3f9afe4563e8b12ed468d6"
+        },
+        {
+          "path": "assets/injectModifyCaptureMode/HigherThanAndroid9/x86/libzygote.so",
+          "size": 15792,
+          "sha256": "449a4a74291b6d6d245eb4fddacdc02d8de2ad6b2c8f7c94cae69b78d06142d5"
+        },
+        {
+          "path": "assets/injectModifyCaptureMode/HigherThanAndroid9/x86_64/inject9",
+          "size": 5963328,
+          "sha256": "eef59f04416dbdf9a7d06b221589ebeeb3237707335f135237cd6f61bb07edd6"
+        },
+        {
+          "path": "assets/injectModifyCaptureMode/HigherThanAndroid9/x86_64/libyafa.so",
+          "size": 12264,
+          "sha256": "d89b267092b702fbba81af8ca288b43e24d05483ec05386cda24327968de7bd6"
+        },
+        {
+          "path": "assets/injectModifyCaptureMode/HigherThanAndroid9/x86_64/libzygote.so",
+          "size": 21512,
+          "sha256": "19658197c816b0a37c2b53c878539f439cc929c5c20337df13fbe923b00ebd48"
+        },
+        {
+          "path": "assets/injectModifyCaptureMode/LowerThanAndroid9/arm64-v8a/inject7",
+          "size": 21360,
+          "sha256": "30dbbac472324a2d96dc892add116aa8c606d99810fe40cf240c65362167e1a6"
+        },
+        {
+          "path": "assets/injectModifyCaptureMode/LowerThanAndroid9/arm64-v8a/libyafa.so",
+          "size": 11760,
+          "sha256": "c3ad35914afc4e00319fe805855c0ad99b64a2aa3e1365f6188136aced46dc76"
+        },
+        {
+          "path": "assets/injectModifyCaptureMode/LowerThanAndroid9/arm64-v8a/libzygote.so",
+          "size": 21104,
+          "sha256": "8c4e1d08db714bdb9bf26f46398d0e54b85796f9dab082a0df60fc60a25c5f61"
+        },
+        {
+          "path": "assets/injectModifyCaptureMode/LowerThanAndroid9/armeabi-v7a/inject7",
+          "size": 24532,
+          "sha256": "a3bc26a70057be1329d3c211c6f87b90296d259118ceea38bdaf1ecf56a34fbd"
+        },
+        {
+          "path": "assets/injectModifyCaptureMode/LowerThanAndroid9/armeabi-v7a/libyafa.so",
+          "size": 15244,
+          "sha256": "d6df2d1d3e8065dc88e5e2d8856f4d844cd79411f937bcc5498237ee66e71a9b"
+        },
+        {
+          "path": "assets/injectModifyCaptureMode/LowerThanAndroid9/armeabi-v7a/libzygote.so",
+          "size": 20188,
+          "sha256": "d60f093348dda55eeaf758fa43d2400997007aa840cd01ea720e851ded73ff3b"
+        },
+        {
+          "path": "assets/injectModifyCaptureMode/LowerThanAndroid9/hookzygote.apk",
+          "size": 11990,
+          "sha256": "f3974e5a1f70009b00fc729731bcd5dff56f79ede586e21e1e2540136e110c72"
+        },
+        {
+          "path": "assets/injectModifyCaptureMode/LowerThanAndroid9/x86/inject7",
+          "size": 19840,
+          "sha256": "553cf157be1aebf1ffd34b6ffce7afacacee9fb52852894787a0ae50ebd1a0d6"
+        },
+        {
+          "path": "assets/injectModifyCaptureMode/LowerThanAndroid9/x86/libyafa.so",
+          "size": 10904,
+          "sha256": "17bf196e74ad13d72068a968a9f8cb48994133208c3f9afe4563e8b12ed468d6"
+        },
+        {
+          "path": "assets/injectModifyCaptureMode/LowerThanAndroid9/x86/libzygote.so",
+          "size": 15792,
+          "sha256": "449a4a74291b6d6d245eb4fddacdc02d8de2ad6b2c8f7c94cae69b78d06142d5"
+        },
+        {
+          "path": "assets/injectModifyCaptureMode/LowerThanAndroid9/x86_64/inject7",
+          "size": 21184,
+          "sha256": "135c2e9da5b5eb6f5dbd83a7529f428029ff17ba6bcb591e4420bdd28402a9d4"
+        },
+        {
+          "path": "assets/injectModifyCaptureMode/LowerThanAndroid9/x86_64/libyafa.so",
+          "size": 11920,
+          "sha256": "a79564a4464a24407380ff07b8182c48c12a4bffb6de7a7b39f4639c62ece1b6"
+        },
+        {
+          "path": "assets/injectModifyCaptureMode/LowerThanAndroid9/x86_64/libzygote.so",
+          "size": 21096,
+          "sha256": "ce30719a555f10fb2c5f99c2e4b3b09c9030dae0e18a4efdc16caf9ee72cf040"
+        },
+        {
+          "path": "assets/libs/arm64-v8a/libgoldcoast.so",
+          "size": 9808,
+          "sha256": "b17a1d16c89f891ec18b048647eaadb75506ac9b99ca24ef3b35473f575d6100"
+        },
+        {
+          "path": "assets/libs/armeabi/libgoldcoast.so",
+          "size": 13544,
+          "sha256": "2065490ca9f8fdb3f06981e6be03b7c8d25245426de0bbaeada6de69574ccf4f"
+        },
+        {
+          "path": "assets/ow/OnewaySdk.jar",
+          "size": 180992,
+          "sha256": "6edd782a4f8b38d2626fdcfcb237bd1706fca19f0e7eb32015d4234f490917f8"
+        },
+        {
+          "path": "classes.dex",
+          "size": 9339228,
+          "sha256": "ba156093dd63dca8c14d461f668c73e86e13cf0cf9e2bff348d9ec217a284b01"
+        },
+        {
+          "path": "classes2.dex",
+          "size": 6937332,
+          "sha256": "2e0329fafdb05687dbc6787d070f7ae1cb949da52537e40dcb274f4c6ce7ecc5"
+        },
+        {
+          "path": "lib/arm64-v8a/libiconv.so",
+          "size": 935688,
+          "sha256": "550b965066e20c706783d80ba35a03c158b04e97bc32489be90c529b6f052600"
+        },
+        {
+          "path": "lib/arm64-v8a/libjpgt.so",
+          "size": 239448,
+          "sha256": "b43eef59983df14ff7ba4f5e8c5515fcd30ea9232da100a0a652eb3e23d57d39"
+        },
+        {
+          "path": "lib/arm64-v8a/liblept.so",
+          "size": 2408776,
+          "sha256": "18f501d60ef7ee80d3f9a7ca608f3bda5b7bb12cb1eb094421b4dd7ce000245a"
+        },
+        {
+          "path": "lib/arm64-v8a/libmqm.so",
+          "size": 13009912,
+          "sha256": "13ea2912e61f9d816fc1ebc167bc7014c7323e6080aced89792b9ac6c20df52e"
+        },
+        {
+          "path": "lib/arm64-v8a/liboctopus.so",
+          "size": 280632,
+          "sha256": "4be418199c333d573da7de98e7b6b924f46f90bf806d9216b4e194f0935df5ea"
+        },
+        {
+          "path": "lib/arm64-v8a/liborcck.so",
+          "size": 244608,
+          "sha256": "81a48cf5cbb52f9982f47b1fe50403a69477ceebc4a94f4dd1d97e587e205bf1"
+        },
+        {
+          "path": "lib/arm64-v8a/libpl_droidsonroids_gif.so",
+          "size": 40952,
+          "sha256": "b1ce181ff5fe2658201dee70e71815060c2e6acc75bea0759dba3f0d8f0c4433"
+        },
+        {
+          "path": "lib/arm64-v8a/libpngt.so",
+          "size": 206608,
+          "sha256": "a9de30a74f9ac8e1760d43e5e0a9e84f36a71280020ab9bd0358774b07e657e2"
+        },
+        {
+          "path": "lib/arm64-v8a/libquikreg.so",
+          "size": 11746528,
+          "sha256": "e4dcf7b4fe2b426ac3db4ec46011c4a7a3e77f6b865e86663fa86d08f6861f28"
+        },
+        {
+          "path": "lib/arm64-v8a/libsc8.so",
+          "size": 3112,
+          "sha256": "6849ffb0a67c55c65574ada32121110847f7d0c52000ae7a682bad5c72a24075"
+        },
+        {
+          "path": "lib/arm64-v8a/libsc9.so",
+          "size": 3112,
+          "sha256": "6849ffb0a67c55c65574ada32121110847f7d0c52000ae7a682bad5c72a24075"
+        },
+        {
+          "path": "lib/arm64-v8a/libtess.so",
+          "size": 3836880,
+          "sha256": "eab09ae02c42e37c920b3f9bd9db4faecd2ad32c4e59d29a21404b3a8a95c0ff"
+        },
+        {
+          "path": "lib/arm64-v8a/libtinyCnn.so",
+          "size": 829696,
+          "sha256": "97e0b60239d3e7ebf821aaf38f385eadbe663da6c7daa1cd166c6c140b84db78"
+        },
+        {
+          "path": "lib/arm64-v8a/libzbar.so",
+          "size": 153432,
+          "sha256": "ad51a62f360eacdca3fe30cc7cdba3a7ea5a01077012e9e576ca545564b4ecb6"
+        },
+        {
+          "path": "lib/armeabi-v7a/libiconv.so",
+          "size": 898520,
+          "sha256": "fc5054e9c0de01baeb712a24d5d5ac5398a597c445fd065c11faba02c51824b4"
+        },
+        {
+          "path": "lib/armeabi-v7a/libjpgt.so",
+          "size": 169492,
+          "sha256": "a10fc84f25c2b3411225982c5151d3282c270ba724b123e1c7399f938be51af5"
+        },
+        {
+          "path": "lib/armeabi-v7a/liblept.so",
+          "size": 1671024,
+          "sha256": "31cb01e51d37b449ca5fcd2261a7287398bf1b3dc803b03145bd055f99853cc7"
+        },
+        {
+          "path": "lib/armeabi-v7a/libmqm.so",
+          "size": 8877384,
+          "sha256": "b513c95b2b8ccee7097dce9cfed1d7af34a4b5bcf3babad4bc6032f14b5129c0"
+        },
+        {
+          "path": "lib/armeabi-v7a/liboctopus.so",
+          "size": 153224,
+          "sha256": "0d36290811e0e7cae3528babc52e614f4f53818ea5c6e05ed364443e31fad94f"
+        },
+        {
+          "path": "lib/armeabi-v7a/liborcck.so",
+          "size": 67640,
+          "sha256": "57e1e73f4939d25eb8d099e3ea17c56aaaae3f289765989f3b4823307814551d"
+        },
+        {
+          "path": "lib/armeabi-v7a/libpl_droidsonroids_gif.so",
+          "size": 30304,
+          "sha256": "1edc28d85febfa12a075a56bbf48eb0c4b6b6adead29a0341424a65e3a20f415"
+        },
+        {
+          "path": "lib/armeabi-v7a/libpngt.so",
+          "size": 149012,
+          "sha256": "67691d5e61b177055104504abc1558a2e69741b6d8bfd57fd60987e3418a5644"
+        },
+        {
+          "path": "lib/armeabi-v7a/libquikreg.so",
+          "size": 7029820,
+          "sha256": "d36b1caa1b11cf211bd149b767f3910a4fa69e7793befe3f67061b4ba9dcc37a"
+        },
+        {
+          "path": "lib/armeabi-v7a/libspeed.so",
+          "size": 42204,
+          "sha256": "bcd1c67c2e1ed7f64863dc9be00965e46315ea5d0fc37daa6b8d3c03fbf9cc1d"
+        },
+        {
+          "path": "lib/armeabi-v7a/libsubstrate.so",
+          "size": 17528,
+          "sha256": "5ab114ba394126fb2430c804a370bcbbed8c65846a1785f63323f4616e239b24"
+        },
+        {
+          "path": "lib/armeabi-v7a/libtess.so",
+          "size": 2467948,
+          "sha256": "8769e2c3cc68e386694cc6bb00a1df673842b3e8fb22e272305e287574a2d9a3"
+        },
+        {
+          "path": "lib/armeabi-v7a/libtinyCnn.so",
+          "size": 443864,
+          "sha256": "42217ec4e84d44c6b3d98abb88817a00a5bec14a18f249167c3b6c0fa2d85786"
+        },
+        {
+          "path": "lib/armeabi-v7a/libzbar.so",
+          "size": 112168,
+          "sha256": "287fd8a71486a117181f0e99a53c691850dab9d90eb76c2bff6c10f3f6cde881"
+        },
+        {
+          "path": "lib/x86/libiconv.so",
+          "size": 927132,
+          "sha256": "e14eb2764a3793fed1f76e78b79399a97bfd5c3d8641afe6dcdc6d807f5380a3"
+        },
+        {
+          "path": "lib/x86/libjpgt.so",
+          "size": 259540,
+          "sha256": "dea0c94247761770041c1998d1c84dfa31482cd0e86b70650cdd6db3eb92e8ab"
+        },
+        {
+          "path": "lib/x86/liblept.so",
+          "size": 2494256,
+          "sha256": "c0ea4d8b562bad54a67ef54771d2cbcc3850911883ca92775fcbc70202ebbdde"
+        },
+        {
+          "path": "lib/x86/libmqm.so",
+          "size": 13736180,
+          "sha256": "5f325558cde2721094a3bd79dcd09b4db7ad1b97367c16db150aab2a5ea9fbab"
+        },
+        {
+          "path": "lib/x86/liboctopus.so",
+          "size": 280204,
+          "sha256": "47d9127c88365126fc7194bf7e088ef691ed9e782d06e3093a2929a5c94867d6"
+        },
+        {
+          "path": "lib/x86/liborcck.so",
+          "size": 96344,
+          "sha256": "b9c08e981e0b78d3869b7c86df293e66bf34851c93b456b0c513273d3ea1c6fb"
+        },
+        {
+          "path": "lib/x86/libpl_droidsonroids_gif.so",
+          "size": 40352,
+          "sha256": "99608bece70415de172a6ae221a6bdd415b477f3e9c2a4c2ba919f51018c2023"
+        },
+        {
+          "path": "lib/x86/libpngt.so",
+          "size": 218580,
+          "sha256": "1986c27bb5928d6e4118c1fe82e46785b0a14744163661d89362de96a57b616d"
+        },
+        {
+          "path": "lib/x86/libquikreg.so",
+          "size": 30168684,
+          "sha256": "70d009176bd0a470694f88ce060af41c5ecf7259b50f8468a3abe6c2a91e843c"
+        },
+        {
+          "path": "lib/x86/libsc6.so",
+          "size": 3112,
+          "sha256": "6849ffb0a67c55c65574ada32121110847f7d0c52000ae7a682bad5c72a24075"
+        },
+        {
+          "path": "lib/x86/libsc7.so",
+          "size": 3112,
+          "sha256": "6849ffb0a67c55c65574ada32121110847f7d0c52000ae7a682bad5c72a24075"
+        },
+        {
+          "path": "lib/x86/libspeed.so",
+          "size": 58560,
+          "sha256": "3e65bdd4c905e40cb0749019c196c38ccaedc5056157bdc67a5b044ce33481f2"
+        },
+        {
+          "path": "lib/x86/libsubstrate.so",
+          "size": 14008,
+          "sha256": "248789b63af747c6ce91cae29005a7f3e9713619d7163d72e5ea3c6b234c46b3"
+        },
+        {
+          "path": "lib/x86/libtess.so",
+          "size": 4008092,
+          "sha256": "083b1d165ba6c9948360be0b03bef8d5f9832b84832b1bf0dfb106fcbe607fa9"
+        },
+        {
+          "path": "lib/x86/libtinyCnn.so",
+          "size": 767492,
+          "sha256": "cb8e76929e3adb0e13d3e70df6abdf27b7b14ea9fc7bb8bccda4625cb94e78ee"
+        },
+        {
+          "path": "lib/x86/libzbar.so",
+          "size": 161260,
+          "sha256": "8270c5ad1d7159b2e684fe523dabb9add667e7d3cc94ef3f5b8cdfe759341d60"
+        },
+        {
+          "path": "res/raw/elfinject_arm",
+          "size": 13576,
+          "sha256": "86a815fe518b572d741e8ef73526efc248ee6d083d943274e19c3be4b4c32ff3"
+        },
+        {
+          "path": "res/raw/elfinject_x86",
+          "size": 13528,
+          "sha256": "7104fcc3b76277826095e036f20b5a9378fb73a20127bc8982b4d10683523888"
+        },
+        {
+          "path": "res/raw/eventservice.jarx",
+          "size": 227271,
+          "sha256": "26ccdc66551bc5eef3ceef3a2ddeda403890ccf5c916f2150dc69cc053bb699e"
+        }
+      ]
+    }
+  ]
+}

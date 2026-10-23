@@ -1,5 +1,5 @@
 {
-  "version": "2.0.1",
+  "version": "2.1.0-preview.1",
   "files": [
     "CHANGELOG.md",
     "LCPacker.spec",
@@ -15,6 +15,7 @@
     "lc_packer/builtin_templates.py",
     "lc_packer/cli.py",
     "lc_packer/compiler.py",
+    "lc_packer/data/runtime_profiles.json",
     "lc_packer/data/templates_catalog.json",
     "lc_packer/data/tools_catalog.json",
     "lc_packer/designer.py",
@@ -24,8 +25,10 @@
     "lc_packer/gui.py",
     "lc_packer/process.py",
     "lc_packer/project.py",
+    "lc_packer/publication.py",
     "lc_packer/release.py",
     "lc_packer/runtime.py",
+    "lc_packer/runtime_profiles.py",
     "lc_packer/signing.py",
     "lc_packer/template_bundle.py",
     "lc_packer/templates.py",
@@ -57,11 +60,17 @@
     "tests/test_native_input_gui.py",
     "tests/test_native_project.py",
     "tests/test_output_name.py",
+    "tests/test_publication.py",
     "tests/test_release.py",
+    "tests/test_runtime_profiles.py",
     "tests/test_template_bundle.py",
     "tests/test_template_gui.py",
     "tests/test_tool_install_gui.py",
-    "tests/test_toolchain.py"
+    "tests/test_toolchain.py",
+    "tests/test_v46_backend.py",
+    "tests/test_v46_diagnostics.py",
+    "tests/test_v46_gui.py",
+    "tests/test_v46_template_bundle.py"
   ],
   "assets": [
     {
@@ -143,6 +152,11 @@
       "path": "lc_packer/assets/templates/enterprise-boot.apk",
       "size": 14684282,
       "sha256": "3c4c43171ce73213d5d11fccf8889ba77cb05ea5bacd1fd8b322dcad580839e4"
+    },
+    {
+      "path": "lc_packer/assets/templates/assistant-46.apk",
+      "size": 60208584,
+      "sha256": "0f5207470ecbb15e80eafc078f04d304829a0c003458c727027507ea333eaaa5"
     }
   ],
   "tool_packages": true

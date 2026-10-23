@@ -4,6 +4,7 @@ from pathlib import Path
 import zipfile
 
 from .project import _open_archive, _validated_members
+from .runtime_profiles import V46_PROFILE, classify_runtime
 from .templates import TemplateError
 
 
@@ -29,11 +30,14 @@ def create_clean_template(source, output):
                 raise TemplateError('内置模板缺少运行时或脚本占位文件')
             with original.open(members['assets/script.lc']) as payload:
                 header = payload.read(4)
-            if len(header) != 4:
+            runtime_profile = classify_runtime(original, members)
+            trusted_empty = runtime_profile == V46_PROFILE and not header
+            if len(header) != 4 and not trusted_empty:
                 raise TemplateError('内置模板的脚本格式标记不完整')
-            # A placeholder identifies its runtime family; it does not claim
-            # that an unknown runtime can execute the currently supported LC.
-            replacements['assets/script.lc'] = b'\x0a\x14\0\0' if header.startswith(b'\x0a\x14') else header
+            # Trusted 4.6 code identifies its family without fabricated LC.
+            # Unknown runtimes retain their marker and the historical policy.
+            replacements['assets/script.lc'] = b'' if runtime_profile == V46_PROFILE else (
+                b'\x0a\x14\0\0' if header.startswith(b'\x0a\x14') else header)
             replacements = {name: data for name, data in replacements.items() if name in members}
             for name in ('assets/config.json', 'assets/inject/config.txt'):
                 if name not in replacements:

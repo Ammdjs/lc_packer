@@ -235,6 +235,22 @@
         "x86"
       ],
       "format": "old-0a14"
+    },
+    {
+      "id": "assistant-46",
+      "label": "助手 4.6 · EFLC（待配置发布信息）",
+      "file": "assistant-46.apk",
+      "sha256": "0f5207470ecbb15e80eafc078f04d304829a0c003458c727027507ea333eaaa5",
+      "size": 60208584,
+      "description": "官方 4.6 运行时候选；待配置发布信息，设备未实测。仅识别 EFLC 格式及运行时代码，不能证明脚本可运行。当前保留官方占位应用编号与空发布信息，环境检测和构建会阻止使用；需要合法且匹配的已发布模板。已清除示例脚本与附件，保留运行时及授权逻辑。",
+      "verified": false,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86"
+      ],
+      "format": "eflc",
+      "runtime_profile": "assistant-4.6-eflc"
     }
   ]
 }

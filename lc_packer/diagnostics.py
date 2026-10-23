@@ -1,7 +1,8 @@
 """Read-only preflight checks for the explicitly selected packaging environment.
 
-This module never discovers account settings, installs tools, writes test files,
-starts an assistant, or starts an ADB server. Directory and LC header checks are
+This module never discovers account settings, installs tools, starts an assistant,
+or starts an ADB server. Publication checks use a temporary copy that is removed
+after probing; selected files are unchanged. Directory and LC header checks are
 estimates; they cannot prove that a later build or script execution will succeed.
 """
 
@@ -16,8 +17,11 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import zipfile
 
+from .publication import PublicationError, validate_aapt_publication
+from .runtime_profiles import V46_PROFILE
 from .templates import TemplateError, TemplateInfo, inspect_template, supported_format_pair
 
 
@@ -303,11 +307,15 @@ class _Checks:
                      "需要手动编译或捕获 LC 时，请选择手机助手可执行文件；已有匹配 LC 时仍可直接打包。", False, path)
             return
         version = _assistant_version(Path(path))
-        known = version is not None and (version == "3.7.2" or version.startswith("3.7.2."))
-        self.add("assistant", "pass" if known else "warning", "所选手机助手",
+        old_known = version is not None and (version == "3.7.2" or version.startswith("3.7.2."))
+        v46_known = version == "4.6.0.403389"
+        scope = ("3.7.2 版本的手动调试及 LC 捕获流程已经验证。" if old_known else
+                 "已识别 4.6.0.403389 文件版本，可选择其手动调试生成的 LC 或使用捕获入口；"
+                 "本项仅确认文件和版本，未验证发布授权及设备运行。" if v46_known else
+                 "此版本生成的 LC 与模板的兼容性尚未验证。")
+        self.add("assistant", "pass" if old_known or v46_known else "warning", "所选手机助手",
                  f"所选程序文件存在。Windows 文件版本：{version or '无法获取'}。"
-                 + ("3.7.2 版本的手动调试及 LC 捕获流程已经验证。" if known else
-                    "此版本生成的 LC 与模板的兼容性尚未验证。"),
+                 + scope,
                  "请在所选手机助手中手动调试同一工程，再选择或捕获其 LC；运行效果需要在设备上验证。",
                  False, path, version)
 
@@ -321,10 +329,13 @@ class _Checks:
             self.add("template", "pass", "所选模板内容",
                      f"原生架构（ABI）：{', '.join(template.abis) or '未检测到'}。"
                      f"脚本资源：{', '.join(template.script_assets) or '未检测到'}。"
-                     f"脚本载荷文件头：{template.payload_header.hex() or '为空或不存在'}。", path=config.template)
+                     f"脚本载荷文件头：{template.payload_header.hex() or '为空或不存在'}。"
+                     f"运行时配置：{template.runtime_profile}。", path=config.template)
         except (TemplateError, OSError, ValueError) as exc:
             self.add("template", "error", "所选模板内容", _template_error_detail(exc),
                      "请选择完整的 APK/APKM ZIP 模板，需包含 AndroidManifest.xml、classes.dex 和受支持的脚本载荷。", path=config.template)
+        if template is not None and template.runtime_profile == V46_PROFILE:
+            self.publication()
         compiled_header = b""
         problem = self.file_error(config.compiled)
         if problem is None:
@@ -351,17 +362,24 @@ class _Checks:
         if template is not None and not problem:
             template_header = template.payload_header
             old_template = template_header.startswith(b"\x0a\x14")
-            if old_template and compiled_header == b"eflc":
+            if template.runtime_profile == V46_PROFILE and compiled_header.startswith(b"\x0a\x14"):
+                self.add("compatibility", "error", "LC 与模板兼容性",
+                         "已知格式不匹配：已识别的 4.6 运行时需要 EFLC，而所选 LC 使用旧 0a14 文件头。",
+                         "请在助手 4.6 中手动调试同一工程，再选择或捕获其完整 EFLC 文件。")
+            elif template.runtime_profile != V46_PROFILE and old_template and compiled_header == b"eflc":
                 self.add("compatibility", "error", "LC 与模板兼容性",
                          "已知不兼容：模板使用旧 0a14 文件头，而所选 LC 使用 eflc 文件头。",
                          "请使用与旧模板匹配的手机助手生成 LC，或选择已验证支持 eflc 的模板。")
-            elif supported_format_pair(template_header, compiled_header):
+            elif supported_format_pair(template, compiled_header):
                 self.add("compatibility", "pass", "LC 与模板兼容性",
-                         "文件头符合当前支持的同一格式系列。文件头匹配不能证明脚本可以运行，仍需在设备上测试。")
+                         ("已识别 4.6 运行时配置，所选 LC 属于 EFLC 格式系列；这里只确认运行时与 LC 格式，"
+                          "不能证明发布信息完整、服务端授权有效或脚本可以运行，仍需在设备上测试。"
+                          if template.runtime_profile == V46_PROFILE else
+                          "文件头符合当前支持的同一格式系列。文件头匹配不能证明脚本可以运行，仍需在设备上测试。"))
             else:
                 self.add("compatibility", "warning", "LC 与模板兼容性",
-                         "当前构建流程不支持此模板与 LC 的格式组合（包括双方都使用 eflc 文件头的情况），兼容性尚未验证。",
-                         "请使用已验证的旧 0a14 模板与 LC 组合。其他组合需要单独验证构建方案，不能仅凭文件头相同就打包。")
+                         "当前构建流程不支持此模板与 LC 的格式组合；未经运行时配置识别的模板，即使双方都有 eflc 文件头也仍未验证。",
+                         "请选择匹配的旧 0a14 模板与 LC，或已识别的 4.6 运行时与 EFLC；不能仅凭文件头相同就打包。")
         else:
             self.add("compatibility", "error", "LC 与模板兼容性",
                      "所选模板或 LC 无法读取，暂时不能检查两者的兼容性。",
@@ -372,6 +390,56 @@ class _Checks:
                  "请先在新工具中点击“开始捕获新 LC”，再到所选手机助手手动调试同一工程；"
                  "也可以直接选择该工程已生成的完整 LC 文件。", False)
         return template
+
+    def publication(self):
+        """Check 4.6 publishing resources without exposing values or changing the APK."""
+        config = self.config
+        remedy = ("请选择包含合法 AppID、应用发布信息及版本字段的 4.6 发布模板，再重新检测；"
+                  "本工具不会生成或修改服务端授权信息。")
+        problem = self.file_error(config.aapt)
+        if problem:
+            self.add("publication", "error", "发布信息", f"无法检查 4.6 发布信息：aapt 不可用。{problem}",
+                     "请先在工具路径中配置可用的 aapt，再重新检测发布信息。", path=config.template)
+            return
+        # Older aapt builds fail on non-ASCII APK paths. Only create an owned
+        # temporary directory inside an existing accessible ASCII directory.
+        parent = None
+        for candidate in (config.workspace, Path(tempfile.gettempdir()), Path.cwd()):
+            if candidate is None:
+                continue
+            try:
+                candidate = Path(candidate).resolve(strict=True)
+                if (str(candidate).isascii() and candidate.is_dir()
+                        and os.access(candidate, os.W_OK | os.X_OK)):
+                    parent = candidate
+                    break
+            except (OSError, ValueError):
+                continue
+        if parent is None:
+            self.add("publication", "error", "发布信息", "无法检查 4.6 发布信息：没有可用的 ASCII 临时目录。",
+                     "请选择已存在且可写、完整路径只含英文字母和数字等 ASCII 字符的工作目录。", path=config.template)
+            return
+        try:
+            with tempfile.TemporaryDirectory(prefix="lc-packer-publication-", dir=parent) as directory:
+                staged = Path(directory) / "template.apk"
+                shutil.copyfile(config.template, staged)
+                code, output = self.run([str(config.aapt), "dump", "--values", "resources", str(staged)])
+                if code != 0:
+                    detail = (output if code is None else f"aapt 资源检查失败，退出码：{code}。")
+                    self.add("publication", "error", "发布信息", f"无法确认 4.6 发布信息。{detail}",
+                             "请检查 aapt 与模板文件是否完整，并重新检测。", path=config.template)
+                    return
+                validate_aapt_publication(output)
+        except PublicationError as exc:
+            self.add("publication", "error", "发布信息", f"待配置发布信息：{exc}", remedy, path=config.template)
+            return
+        except (OSError, ValueError) as exc:
+            self.add("publication", "error", "发布信息", f"无法检查 4.6 发布信息：{exc}",
+                     "请检查模板读取权限及 ASCII 工作目录写入权限，再重新检测。", path=config.template)
+            return
+        self.add("publication", "pass", "发布信息",
+                 "4.6 发布资源字段完整性检查通过；这里只检查资源值是否已配置，不代表服务端授权有效。"
+                 "发布授权及设备运行尚未验证。", path=config.template)
 
     def signing(self):
         config = self.config

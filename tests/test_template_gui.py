@@ -36,9 +36,9 @@ class TemplateGuiTests(unittest.TestCase):
         self.assertTrue(label.wordWrap())
         return label.text()
 
-    def test_all_sixteen_templates_are_available_with_the_verified_default_selected(self):
+    def test_all_seventeen_templates_are_available_with_the_verified_default_selected(self):
         combo = self.selector()
-        self.assertEqual(combo.count(), 16)
+        self.assertEqual(combo.count(), 17)
         self.assertEqual(combo.currentData(), "root-510")
         self.assertEqual(Path(self.window.settings()["template"]).name, "root-510.apk")
         self.assertIn("已验证", self.description())

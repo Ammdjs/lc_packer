@@ -3,18 +3,24 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
 from pathlib import Path
 import zipfile
 
 from .project import _open_archive, _validated_members
+from .runtime_profiles import RuntimeProfileError, V46_PROFILE, classify_runtime
 
 
 class TemplateError(ValueError):
     """The selected file is not a usable or safely inspectable APK template."""
 
 
-def supported_format_pair(template_header: bytes, compiled_header: bytes) -> bool:
+def supported_format_pair(template_header: bytes | TemplateInfo, compiled_header: bytes) -> bool:
     """Current packer acceptance policy; matching headers do not prove execution."""
+    if isinstance(template_header, TemplateInfo):
+        if template_header.runtime_profile == V46_PROFILE:
+            return compiled_header.startswith(b"eflc")
+        template_header = template_header.payload_header
     return template_header.startswith(b"\x0a\x14") and compiled_header.startswith(b"\x0a\x14")
 
 
@@ -24,6 +30,8 @@ class TemplateInfo:
     abis: tuple[str, ...]
     script_assets: tuple[str, ...]
     payload_header: bytes
+    runtime_profile: str = "unknown"
+    template_sha256: str = ""
 
 
 def inspect_template(path: Path) -> TemplateInfo:
@@ -37,6 +45,10 @@ def inspect_template(path: Path) -> TemplateInfo:
         members = _validated_members(archive, TemplateError, max_expanded_bytes=None)
         if "androidmanifest.xml" not in members or "classes.dex" not in members:
             raise TemplateError("Template requires AndroidManifest.xml and classes.dex")
+        try:
+            runtime_profile = classify_runtime(archive, members)
+        except RuntimeProfileError as exc:
+            raise TemplateError(str(exc)) from exc
         abis = {
             parts[1]
             for info in members.values()
@@ -67,4 +79,6 @@ def inspect_template(path: Path) -> TemplateInfo:
                     header = member.read(4)
             except (OSError, RuntimeError, ValueError, zipfile.BadZipFile, NotImplementedError) as exc:
                 raise TemplateError("Cannot read template payload header") from exc
-    return TemplateInfo(path, tuple(sorted(abis, key=str.casefold)), tuple(script_assets), header)
+    return TemplateInfo(path, tuple(sorted(abis, key=str.casefold)), tuple(script_assets), header,
+                        runtime_profile=runtime_profile,
+                        template_sha256=hashlib.sha256(data).hexdigest())

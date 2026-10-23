@@ -45,7 +45,8 @@ class DesktopTests(unittest.TestCase):
             self.assertEqual(data['catalog_packages'], 4)
             self.assertTrue(data['builtin_template_present'])
             self.assertTrue(data['tool_installer_ui'])
-            self.assertEqual(data['builtin_template_count'], 16)
+            self.assertEqual(data['builtin_template_count'], 17)
+            self.assertEqual(data['v46_runtime_profile'], 'assistant-4.6-eflc')
 
     def test_external_path_cleanup_keeps_user_tools(self):
         from lc_packer.runtime import external_tool_path

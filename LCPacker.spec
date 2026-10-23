@@ -12,6 +12,7 @@ a = Analysis(
            (str(root / "lc_packer/ui/style.qss"), "lc_packer/ui"),
            (str(root / "lc_packer/data/tools_catalog.json"), "lc_packer/data"),
            (str(root / "lc_packer/data/templates_catalog.json"), "lc_packer/data"),
+           (str(root / "lc_packer/data/runtime_profiles.json"), "lc_packer/data"),
            *[(str(template_path(entry['id'])), "lc_packer/assets/templates") for entry in load_templates()],
            (str(root / "THIRD_PARTY_NOTICES.md"), "."),
            *[(str(path), "licenses") for path in sorted((root / "licenses").glob("*.txt"))]],
