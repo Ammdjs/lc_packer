@@ -14,21 +14,26 @@ def self_test(report_path):
     from . import __version__
     from .gui import PackerWindow, UI_DIR
     from .toolchain import load_catalog
-    from .builtin_templates import load_templates, template_path
+    from .builtin_templates import load_templates, template_path, templates_directory
     from .templates import inspect_template
     from .runtime_profiles import V46_PROFILE
 
     application = QApplication.instance() or QApplication([])
     application.setApplicationName("LC打包")
     application.setApplicationVersion(__version__)
-    window = PackerWindow(default_settings(), CONFIG_PATH)
+    settings = default_settings()
+    window = PackerWindow(settings, CONFIG_PATH)
     try:
         window.edits["output"].setText("C:/Users/Example/Desktop/旧名称.apk")
         window.edits["app_name"].setText("测试1.2")
         application.processEvents()
         brand_name = window.required(QLabel, "brandName").text()
         output_name_sync = window.edits["output"].text() == "C:/Users/Example/Desktop/测试1.2.apk"
-        result = {"ok": (window.pages.count() == 5 and len(window.edits) == len(default_settings())
+        default_template = window.edits["template"].text()
+        selected = Path(default_template)
+        portable_template = (selected == templates_directory() / "root-510.apk"
+                             and selected.is_file() and selected.resolve().is_relative_to(ROOT.resolve()))
+        result = {"ok": (window.pages.count() == 5 and len(window.edits) == len(settings)
                           and application.applicationName() == "LC打包" and window.windowTitle() == "LC打包"
                           and brand_name == "LC打包" and output_name_sync),
                   "frozen": bool(getattr(sys, "frozen", False)), "qt_version": qVersion(),
@@ -46,7 +51,8 @@ def self_test(report_path):
                   "catalog_packages": len(load_catalog()),
                   "builtin_template_count": len(load_templates()),
                   "v46_runtime_profile": inspect_template(template_path('assistant-46')).runtime_profile,
-                  "builtin_template_present": (UI_DIR.parent / 'assets/templates/root-510.apk').is_file(),
+                  "default_template_path": default_template,
+                  "builtin_template_present": portable_template,
                   "tool_installer_ui": all(window.findChild(QPushButton, name) is not None for name in
                         ('installToolsButton', 'refreshToolsButton', 'cancelInstallButton'))}
         result['ok'] = (result['ok'] and result['catalog_packages'] == 4 and result['builtin_template_count'] == 17

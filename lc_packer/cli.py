@@ -18,7 +18,7 @@ from .toolchain import install_packages, load_catalog, package_status
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="LC打包 — MQ 脚本（.mq）/兼容 MQB 工程包（.mqb）+ 显式 LC 打包",
-        epilog="MQ 同目录同名 .prop/.uip/.atc 自动读取；先选择工程，再捕获对应的新 LC。")
+        epilog="MQ 同目录同名 .prop/.uip/.atc 自动读取。捕获新 LC 时会尝试匹配本次调试的 .mq 脚本。")
     commands = parser.add_subparsers(dest="command")
     inspect = commands.add_parser(
         "inspect", help="检查 MQ 脚本（.mq）/兼容 MQB 工程包或模板，不执行脚本",
@@ -39,7 +39,8 @@ def main(argv=None):
             sub.add_argument("--store-pass-env", default="LC_PACKER_STORE_PASSWORD")
             sub.add_argument("--key-pass-env", default="LC_PACKER_KEY_PASSWORD")
         if name == "build":
-            sub.add_argument("--allow-unverified-resources", action="store_true")
+            # Keep pre-preview.2 command lines working without advertising a redundant switch.
+            sub.add_argument("--allow-unverified-resources", action="store_true", help=argparse.SUPPRESS)
         if name == "doctor":
             sub.add_argument("--report", type=Path)
         if name == "capture":
@@ -82,13 +83,13 @@ def main(argv=None):
                     with args.report.open("x", encoding="utf-8") as output:
                         json.dump(result, output, ensure_ascii=False, indent=2)
             elif args.command == "capture":
-                result = asdict(capture_from_settings(settings, timeout=args.timeout, log=lambda text: print(text, file=sys.stderr)))
+                result = asdict(capture_from_settings(settings, timeout=args.timeout, log=lambda text: print(text, file=sys.stderr, flush=True)))
             else:
                 if not password and sys.stdin.isatty():
                     password = getpass.getpass("密钥库密码: ")
                 if not password:
                     raise ValueError("请通过 LC_PACKER_STORE_PASSWORD 环境变量提供密钥库密码")
-                result = asdict(build_from_settings(settings, password, key_password, log=lambda text: print(text, file=sys.stderr), allow_unverified_resources=args.allow_unverified_resources))
+                result = asdict(build_from_settings(settings, password, key_password, log=lambda text: print(text, file=sys.stderr)))
         print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
         return 2 if args.command == "doctor" and not result["build_ready"] else 0
     except ImportError as exc:

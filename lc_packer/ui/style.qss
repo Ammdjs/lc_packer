@@ -53,9 +53,6 @@ QTableWidget::item { padding: 7px; border-bottom: 1px solid #eff3f8; }
 QSplitter::handle { background: #e5ecf5; height: 6px; border-radius: 3px; }
 QProgressBar { background: #e5edf8; border: none; border-radius: 4px; max-height: 7px; min-height: 7px; }
 QProgressBar::chunk { background: #3988ef; border-radius: 4px; }
-QCheckBox { spacing: 7px; }
-QCheckBox::indicator { width: 15px; height: 15px; border: 1px solid #aabed8; border-radius: 3px; background: white; }
-QCheckBox::indicator:checked { background: #2877e5; border-color: #2877e5; }
 QScrollBar:vertical { background: #edf2f8; width: 9px; border: none; }
 QScrollBar::handle:vertical { background: #bccbde; min-height: 28px; border-radius: 4px; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }

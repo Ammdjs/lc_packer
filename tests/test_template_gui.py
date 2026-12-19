@@ -48,6 +48,28 @@ class TemplateGuiTests(unittest.TestCase):
         self.assertEqual(self.window.pages.count(), 5)
         self.assertFalse(self.window.isVisible())
 
+    def test_portable_selection_survives_reload_and_ignores_external_namesake(self):
+        extracted = self.config.parent / "_MEI123456" / "lc_packer" / "gui.py"
+        with patch.object(gui, "__file__", str(extracted)):
+            combo = self.selector()
+            combo.setCurrentIndex(combo.findData("lite"))
+            chosen = Path(self.window.settings()["template"])
+            self.assertEqual(chosen, app.ROOT / "lc_packer/assets/templates/lite.apk")
+            self.assertEqual(combo.currentData(), "lite")
+            self.window.required(QPushButton, "saveButton").click()
+
+            external = self.config.parent / "lite.apk"
+            external.touch()
+            self.window.edits["template"].setText(external.as_posix())
+            self.assertEqual(combo.currentIndex(), -1)
+            self.assertIn("外部模板", self.description())
+
+            with patch("lc_packer.gui.QFileDialog.getOpenFileName", return_value=(str(self.config), "")):
+                self.window.required(QPushButton, "loadConfigButton").click()
+            self.assertEqual(Path(self.window.settings()["template"]), chosen)
+            self.assertEqual(combo.currentData(), "lite")
+            self.assertNotIn("_MEI", self.config.read_text(encoding="utf-8"))
+
     def test_selecting_another_template_updates_the_real_path_and_shows_unverified_scope(self):
         combo = self.selector()
         index = next(index for index in range(combo.count()) if combo.itemData(index) != "root-510")
@@ -66,9 +88,31 @@ class TemplateGuiTests(unittest.TestCase):
             combo.setCurrentIndex(index)
         self.assertEqual(self.window.settings()["template"], "D:/external/base.apk")
         self.assertIn("校验失败", self.description())
+        self.assertIn("未切换", self.description())
         button.click()
         self.assertEqual(Path(self.window.settings()["template"]), chosen)
         self.assertNotEqual(self.window.status_label.property("state"), "error")
+
+    def test_startup_conflict_keeps_other_settings_and_allows_reselection(self):
+        folder = self.config.parent / "lc_packer/assets/templates"
+        folder.mkdir(parents=True)
+        conflict = folder / "root-510.apk"
+        conflict.write_bytes(b"preserve this")
+        for saved in ({}, {"template": "lc_packer/assets/templates/root-510.apk"}):
+            with self.subTest(saved=saved), patch("lc_packer.builtin_templates._TEMPLATES_DIR", folder):
+                self.config.write_text(json.dumps(dict(saved, app_name="保留名称", workspace=str(self.config.parent),
+                                                       output=str(self.config.parent / "demo.apk"))), encoding="utf-8")
+                window = gui.create_window(self.config)
+                try:
+                    self.assertEqual(window.settings()["app_name"], "保留名称")
+                    self.assertEqual(window.settings()["template"], "")
+                    self.assertEqual(window.template_combo.currentIndex(), -1)
+                    self.assertIn("SHA-256", window.required(QLabel, "builtinTemplateDescription").text())
+                    self.assertIn(str(conflict), window.logs.toPlainText())
+                    self.assertTrue(window.required(QPushButton, "templateBrowse").isEnabled())
+                    self.assertEqual(conflict.read_bytes(), b"preserve this")
+                finally:
+                    window.close()
 
     def test_invalid_bundled_catalog_keeps_external_template_usable(self):
         settings = app.default_settings()

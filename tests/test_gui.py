@@ -10,9 +10,10 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from PySide6.QtWidgets import QApplication, QMainWindow, QPushButton, QScrollArea, QLabel
+from PySide6.QtWidgets import QApplication, QCheckBox, QMainWindow, QPushButton, QScrollArea, QLabel
 from PySide6.QtGui import QFontMetrics
-from lc_packer.app import default_settings
+from lc_packer import __version__
+from lc_packer.app import default_settings, save_settings
 from lc_packer.diagnostics import CheckResult, EnvironmentReport
 from lc_packer.gui import PackerWindow
 from lc_packer.compiler import CaptureCancelled
@@ -41,6 +42,7 @@ class GuiTests(unittest.TestCase):
         self.assertIsInstance(self.window, QMainWindow)
         self.assertEqual(self.window.pages.count(), 5)
         self.assertEqual(set(self.window.edits), set(default_settings()))
+        self.assertIn(__version__, self.window.required(QLabel, "sideHint").text())
         self.assertFalse(self.window.isVisible())
 
     def test_chinese_text_has_a_real_font_in_offscreen_render(self):
@@ -67,11 +69,145 @@ class GuiTests(unittest.TestCase):
         self.window.edits["source"].setText("another.mqb")
         self.assertEqual(self.window.edits["compiled"].text(), "")
 
+    def test_tools_page_has_no_resource_consent_or_warning(self):
+        prompts = [item.text() for item in self.window.findChildren(QCheckBox)]
+        prompts.append(self.window.required(QLabel, "runtimeHint").text())
+        self.assertNotRegex("\n".join(prompts), r"UIP|ATC|自定义 UI|附件")
+
     def test_late_capture_result_is_discarded_for_changed_project(self):
         revision = self.window.source_revision
         self.window.edits["source"].setText("other.mqb")
         self.window.handle_result("capture", (revision, SimpleNamespace(path=Path("old.lc"), sha256="hash")))
         self.assertEqual(self.window.edits["compiled"].text(), "")
+
+    def test_switching_assistants_cancels_capture_even_if_result_arrives_after_switch_back(self):
+        self.window.edits["assistant"].setText("original/assistant.exe")
+        self.window.edits["compiled"].setText("selected.lc")
+        release = threading.Event()
+
+        def capture(*args, **kwargs):
+            release.wait(1)
+            return SimpleNamespace(path=Path("late.lc"), sha256="hash")
+
+        with patch("lc_packer.gui.capture_from_settings", side_effect=capture):
+            self.window.capture_button.click()
+            self.window.edits["assistant"].setText("纯净版/assistant.exe")
+            self.window.edits["assistant"].setText("original/assistant.exe")
+            release.set()
+            self.wait_done()
+        self.assertTrue(self.window.cancel.is_set())
+        self.assertEqual(self.window.edits["compiled"].text(), "selected.lc")
+        self.assertNotIn("late.lc", self.window.logs.toPlainText())
+        self.assertRegex(self.window.logs.toPlainText(), r"助手.*重新.*捕获")
+
+    def test_loading_another_assistant_during_capture_preserves_loaded_lc(self):
+        config = Path(self.temp.name) / "clean.json"
+        save_settings(config, {**self.window.settings(), "assistant": "纯净版/助手.exe", "compiled": "chosen.lc"})
+
+        def capture(*args, **kwargs):
+            kwargs["cancel_event"].wait(1)
+            raise CaptureCancelled("cancelled")
+
+        with patch("lc_packer.gui.capture_from_settings", side_effect=capture), \
+             patch("lc_packer.gui.QFileDialog.getOpenFileName", return_value=(str(config), "")):
+            self.window.capture_button.click()
+            self.window.load_config()
+            self.wait_done()
+        self.assertTrue(self.window.cancel.is_set())
+        self.assertEqual(self.window.edits["compiled"].text(), "chosen.lc")
+        self.assertNotIn("失败", self.window.logs.toPlainText())
+        self.assertIn("取消", self.window.status_label.text())
+
+    def test_capture_hint_explains_waiting_for_path_and_identical_rewrites(self):
+        hint = self.window.required(QLabel, "compileHint").text()
+        self.assertRegex(hint, r"日志.*监听路径.*调试")
+        self.assertRegex(hint, r"重新写入.*相同|相同.*重新写入")
+        self.assertIn("自动填", hint)
+        self.assertIn(".mq", hint)
+
+    def finish_capture(self, source, name="new.lc"):
+        result = SimpleNamespace(path=Path(name), sha256="hash", source_path=source)
+        self.window.handle_result("capture", (self.window.source_revision, result))
+
+    def test_capture_autofills_both_fields_and_tracks_next_project(self):
+        for name in ("测试", "下一份"):
+            source = Path(self.temp.name) / (name + ".mq")
+            source.write_bytes(b"source")
+            self.finish_capture(source, name + ".lc")
+            self.assertEqual(self.window.settings()["source"], str(source))
+            self.assertEqual(self.window.settings()["compiled"], name + ".lc")
+            self.assertIn(str(source), self.window.logs.toPlainText())
+        self.assertIn("自动填", self.window.logs.toPlainText())
+        self.finish_capture(None)
+        self.assertEqual(self.window.settings()["source"], "")
+        self.assertEqual(self.window.settings()["compiled"], "new.lc")
+
+    def test_unmatched_capture_survives_first_manual_selection_only(self):
+        self.finish_capture(None)
+        self.assertIn("选择", self.window.logs.toPlainText())
+        with patch("lc_packer.gui.QFileDialog.getOpenFileName", return_value=("manual.mq", "")):
+            self.window.choose("source")
+        self.assertEqual(self.window.settings()["compiled"], "new.lc")
+        self.window.edits["source"].setText("another.mq")
+        self.assertEqual(self.window.settings()["compiled"], "")
+
+    def test_manual_source_wins_and_different_mq_does_not_bind_new_lc(self):
+        source = Path(self.temp.name) / "manual.mq"
+        other = source.with_name("other.mq")
+        for path in (source, other):
+            path.touch()
+        self.window.edits["source"].setText(str(source))
+        self.finish_capture(source)
+        self.assertEqual(self.window.settings()["compiled"], "new.lc")
+        self.finish_capture(other, "unrelated.lc")
+        self.assertEqual(self.window.settings()["source"], str(source))
+        self.assertFalse(self.window.settings()["compiled"])
+        self.assertIn("未绑定", self.window.logs.toPlainText())
+        self.window.edits["source"].setText("archive.mqb")
+        self.finish_capture(source)
+        self.assertEqual(self.window.settings()["source"], "archive.mqb")
+        self.assertEqual(self.window.settings()["compiled"], "new.lc")
+
+    def test_manual_lc_change_invalidates_queued_mq_and_lc(self):
+        revision = self.window.source_revision
+        self.window.edits["compiled"].setText("chosen.lc")
+        late = SimpleNamespace(path=Path("late.lc"), sha256="hash", source_path=Path("late.mq"))
+        self.window.handle_result("capture", (revision, late))
+        self.assertEqual(self.window.settings()["source"], "")
+        self.assertEqual(self.window.settings()["compiled"], "chosen.lc")
+
+    def test_real_capture_worker_fills_script_in_nested_directory_and_preserves_pair(self):
+        root = Path(self.temp.name)
+        source = root / "Script" / "子目录" / "自动.mq"
+        source.parent.mkdir(parents=True)
+        assistant = root / "助手.exe"
+        assistant.touch()
+        self.window.edits["assistant"].setText(str(assistant))
+        self.window.edits["workspace"].setText(str(root))
+        self.window.capture_button.click()
+        try:
+            deadline = time.monotonic() + 3
+            while "监听路径" not in self.window.logs.toPlainText() and time.monotonic() < deadline:
+                self.app.processEvents()
+                time.sleep(0.01)
+            self.assertIn("监听路径", self.window.logs.toPlainText())
+            source.write_bytes(b"mock script")
+            (root / "compile.lc").write_bytes(b"captured")
+            self.wait_done()
+        finally:
+            if self.window.busy:
+                self.window.cancel.set()
+                self.wait_done()
+        self.assertEqual(self.window.settings()["source"], str(source))
+        lc = Path(self.window.settings()["compiled"])
+        self.assertEqual(lc.read_bytes(), b"captured")
+        self.window.save()
+        with patch("lc_packer.gui.QFileDialog.getOpenFileName", return_value=(str(self.window.config_path), "")):
+            self.window.load_config()
+        self.assertEqual(self.window.settings()["compiled"], str(lc))
+        self.finish_capture(source.with_name("next.mq"))
+        self.assertEqual(self.window.settings()["source"], str(source))
+        self.assertFalse(self.window.settings()["compiled"])
 
     def test_build_button_calls_shared_service_with_snapshot_and_secret(self):
         output = SimpleNamespace(path=Path("ready.apk"), compilation_mode="precompiled", warnings=())
@@ -81,6 +217,7 @@ class GuiTests(unittest.TestCase):
             self.wait_done()
         args, kwargs = build.call_args
         self.assertEqual(args[1], "private-secret")
+        self.assertNotIn("allow_unverified_resources", kwargs)
         self.assertNotIn("private-secret", self.window.logs.toPlainText())
         self.assertIn("ready.apk", self.window.logs.toPlainText())
 

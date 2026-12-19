@@ -328,7 +328,7 @@
                          <item>
                           <widget class="QLineEdit" name="sourceEdit">
                            <property name="placeholderText">
-                            <string>选择手机助手 .mq 脚本或兼容 .mqb 工程包</string>
+                            <string>留空可在捕获 LC 时自动填入 .mq，也可手选 .mq 或 .mqb</string>
                            </property>
                           </widget>
                          </item>
@@ -1102,9 +1102,11 @@ MQ 同目录同名 .prop/.uip/.atc 自动读取。
                    <item>
                     <widget class="QLabel" name="compileHint">
                      <property name="text">
-                      <string>先在“打包配置”选择 MQ 脚本 / MQB 工程包，再开始捕获 LC，并到所选手机助手中手动调试同一工程。
-更换工程会清空旧 LC，请重新选择或捕获。
-只接收本次新生成的文件；独立自动编译入口尚未验证。</string>
+                      <string>选择手机助手 EXE，点击“开始捕获新 LC”。
+等构建日志显示监听路径后，在所选助手中调试目标脚本。
+工程栏留空时，自动填入本次唯一匹配的 .mq 脚本。
+助手重新写入 compile.lc 后，即使内容相同也能捕获。
+更换工程会清空旧 LC。切换助手后请重新开始捕获。</string>
                      </property>
                      <property name="wordWrap">
                       <bool>true</bool>
@@ -1358,7 +1360,7 @@ MQ 同目录同名 .prop/.uip/.atc 自动读取。
               <item>
                <widget class="QLabel" name="workflowHint">
                 <property name="text">
-                 <string>01  导入工程    →    02  手动编译 / 捕获 LC    →    03  构建、对齐与签名    →    04  单独验证设备运行</string>
+                 <string>01  设置模板与应用信息    →    02  捕获 LC 并核对工程    →    03  构建、对齐与签名    →    04  单独验证设备运行</string>
                 </property>
                 <property name="wordWrap">
                  <bool>true</bool>
@@ -2027,20 +2029,13 @@ MQ 同目录同名 .prop/.uip/.atc 自动读取。
                     </widget>
                    </item>
                    <item>
-                    <widget class="QCheckBox" name="allowResourcesCheck">
-                     <property name="text">
-                      <string>允许原样嵌入未验证的 UIP / ATC 资源</string>
-                     </property>
-                    </widget>
-                   </item>
-                   <item>
                     <widget class="QLabel" name="runtimeHint">
                      <property name="text">
                       <string>模板决定实际 ABI，不能添加模板没有的架构。
 
 已验证：旧 510 模板 + 3.7.2 LC，在雷电 9 运行。
 
-Root 真机、自定义 UI / 附件及插件运行尚未验证。
+Root 真机及插件运行尚未验证。
 
 构建工作目录请使用完整英文路径；最终 APK 可以输出到中文路径。</string>
                      </property>

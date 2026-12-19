@@ -7,6 +7,7 @@ import re
 import shutil
 
 from .build import BuildMetadata, BuildService, BuildTools
+from .builtin_templates import DEFAULT_TEMPLATE_ID, TemplateError, template_path, template_setting
 from .compiler import ManualCaptureSession, load_precompiled
 from .diagnostics import EnvironmentConfig
 from .process import run_process
@@ -27,7 +28,7 @@ def _first(paths):
     return str(next((Path(path) for path in paths if path and Path(path).is_file()), ""))
 
 
-def default_settings():
+def default_settings(*, template=None):
     settings = dict.fromkeys(FIELDS, "")
     # A missing/bad distribution catalog must not prevent the configuration
     # window opening. The tools page reports it and installation validates it.
@@ -47,12 +48,12 @@ def default_settings():
     tools = tool_dirs[0] if tool_dirs else Path("missing-sdk")
     assistant_candidates = [Path("E:/按键精灵/按键精灵手机助手/按键精灵手机助手.exe"), Path("C:/按键精灵/按键精灵手机助手/按键精灵手机助手.exe")]
     assistant = _first(assistant_candidates)
+    template = str(template_path(DEFAULT_TEMPLATE_ID)) if template is None else template_setting(str(template))
     settings.update(java=_first(java_candidates), apktool=_first([base / "tools/apktool_3.0.3.jar" for base in (ROOT, ROOT.parent)]),
                     aapt=_first([tools / "aapt.exe"]), zipalign=_first([tools / "zipalign.exe"]),
                     apksigner=_first([tools / "lib/apksigner.jar"]), assistant=assistant,
                     adb=_first([Path(assistant).parent / "android/adb.exe" if assistant else None, shutil.which("adb")]),
-                    template=_first([Path(__file__).parent / "assets/templates/root-510.apk"] +
-                                    [base / "res/pack/510-暂停-热更-不自启(支持雷电9).apk" for base in (ROOT, ROOT.parent, ROOT.parent.parent)]),
+                    template=template,
                     workspace=str(ROOT / "artifacts/work"), output=str(ROOT / "artifacts/output/app.apk"),
                     app_name="我的脚本", package_name="com.example.myscript", version_name="1.0.0", version_code="1", alias="lcpacker")
     settings.update({name: value for name, value in bundled.items()
@@ -60,18 +61,28 @@ def default_settings():
     return settings
 
 
-def load_settings(path=CONFIG_PATH):
-    settings = default_settings()
+def load_settings(path=CONFIG_PATH, *, on_template_error=None):
+    values = {}
     if Path(path).is_file():
         values = json.loads(Path(path).read_text(encoding="utf-8-sig"))
         if not isinstance(values, dict):
             raise ValueError("配置文件必须是 JSON 对象")
-        settings.update({key: str(value) for key, value in values.items() if key in FIELDS and value is not None})
+    try:
+        settings = default_settings(template=values.pop("template", None))
+    except TemplateError as exc:
+        if on_template_error is None:
+            raise
+        # A bad built-in must not prevent opening the form to browse another APK.
+        on_template_error(str(exc))
+        settings = default_settings(template="")
+    settings.update({key: str(value) for key, value in values.items() if key in FIELDS and value is not None})
     return settings
 
 
 def save_settings(path, settings):
-    Path(path).write_text(json.dumps({key: str(settings.get(key, "")) for key in FIELDS}, ensure_ascii=False, indent=2), encoding="utf-8")
+    values = {key: str(settings.get(key, "")) for key in FIELDS}
+    values["template"] = template_setting(values["template"], saving=True)
+    Path(path).write_text(json.dumps(values, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def output_path_for_name(output, app_name):
@@ -94,7 +105,8 @@ def environment_config(settings, password="", key_password=""):
                              store_password=password or None, key_password=key_password or None)
 
 
-def build_from_settings(settings, password, key_password="", *, log=None, allow_unverified_resources=False):
+def build_from_settings(settings, password, key_password="", *, log=None, allow_unverified_resources=True):
+    """Build with the project's resources. The legacy opt-in keyword is ignored."""
     required = {
         "source": "MQ 脚本（.mq）/兼容 MQB 工程包", "template": "APK 模板",
         "compiled": "已编译 LC 文件", "output": "APK 输出文件", "java": "Java 程序",
@@ -117,17 +129,23 @@ def build_from_settings(settings, password, key_password="", *, log=None, allow_
         load_precompiled(Path(settings["compiled"])), output,
         BuildMetadata(settings["package_name"], settings["app_name"], int(settings["version_code"]), settings["version_name"], Path(settings["icon"]) if settings.get("icon") else None),
         SigningConfig(Path(settings["keystore"]), settings["alias"], password, key_password or None),
-        dependency_files=dependencies, allow_unverified_resources=allow_unverified_resources)
+        dependency_files=dependencies)
 
 
 def capture_from_settings(settings, *, timeout=120, cancel_event=None, log=None):
     if not settings.get("assistant"):
         raise ValueError("请先选择手机助手 EXE")
+    assistant = Path(settings["assistant"]).absolute()
+    if assistant.suffix.casefold() != ".exe" or not assistant.is_file():
+        raise ValueError(f"请选择存在的手机助手 EXE 文件，当前路径为 {assistant}")
+    if not settings.get("workspace"):
+        raise ValueError("请先设置构建工作目录，用于保存捕获的 LC")
     output = Path(settings["workspace"]) / "captures"
     output.mkdir(parents=True, exist_ok=True)
-    session = ManualCaptureSession(Path(settings["assistant"]).parent / "compile.lc", output)
+    session = ManualCaptureSession(assistant.parent / "compile.lc", output, match_source=True)
     if log:
-        log("捕获已开始：现在请在所选手机助手中手动调试当前工程。旧文件不会被复用。")
+        log(f"捕获已开始，监听路径为 {session.lc_path}\n请在这份助手中调试目标脚本。重新写入相同内容也能捕获。"
+            f"\n将从 {assistant.parent / 'Script'} 及子目录中匹配本次保存的 .mq 脚本。")
     return session.wait(timeout_seconds=timeout, cancel_event=cancel_event)
 
 

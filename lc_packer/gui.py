@@ -9,7 +9,7 @@ import threading
 from PySide6.QtCore import QFile, QIODevice, QObject, QThread, QTimer, Qt, Signal, Slot, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QFontDatabase, QPixmap
 from PySide6.QtUiTools import QUiLoader
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QHeaderView,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QHeaderView,
                               QFileDialog, QLabel, QLineEdit, QListWidget, QMainWindow,
                               QPlainTextEdit, QProgressBar, QPushButton, QSplitter,
                               QSizePolicy, QStackedWidget, QStyle, QTableWidget, QTableWidgetItem,
@@ -17,16 +17,17 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
 
 from .app import (CONFIG_PATH, FIELDS, ROOT, build_from_settings, capture_from_settings,
                   create_keystore, environment_config, load_settings, output_path_for_name, save_settings)
+from .compiler import CaptureCancelled
 from .diagnostics import check_environment
 from . import __version__
-from .builtin_templates import load_templates, template_path
+from .builtin_templates import load_templates, template_path, templates_directory
 from .runtime_profiles import V46_PROFILE
 from .templates import inspect_template
 from .toolchain import ToolInstallError, install_packages, load_catalog, package_status
 
 UI_DIR = Path(__file__).with_name("ui")
 PAGE_TITLES = ("打包配置", "编译与签名", "工具路径", "环境检测", "构建日志")
-PAGE_HINTS = ("导入 MQ 脚本（.mq）/兼容 MQB 工程包，生成已签名 APK", "先选择工程，再捕获手机助手的新 LC，并配置 APK 签名",
+PAGE_HINTS = ("选择工程或在捕获 LC 时自动填入 MQ 脚本", "选择手机助手，捕获新 LC 并配置 APK 签名",
               "安装随包工具，或选择本机工具、插件目录及用于验证的设备", "查看实际路径、版本、错误原因和修复建议",
               "跟踪真实构建阶段，定位失败原因")
 CHECK_TITLES = {"python": "Python 运行时", "qt": "Qt / PySide6 界面", "java": "Java / JDK",
@@ -102,6 +103,8 @@ class PackerWindow(QMainWindow):
         self.config_path = Path(config_path)
         self.busy = False
         self.source_revision = 0
+        self._auto_source = False
+        self._unpaired_capture = False
         self.settings_revision = 0
         self.report_revision = -1
         self.report = None
@@ -123,6 +126,7 @@ class PackerWindow(QMainWindow):
             raise RuntimeError(f"Qt 界面加载失败：{loader.errorString()}")
         self.setCentralWidget(form)
         self.setWindowTitle("LC打包")
+        self.required(QLabel, "sideHint").setText(f"v{__version__}\n本机模板 · 私有签名")
         self.resize(1280, 900)
         self.setMinimumSize(960, 660)
         self.setFont(QFont("Microsoft YaHei UI", 10))
@@ -139,8 +143,9 @@ class PackerWindow(QMainWindow):
         self.checks = self.required(QTableWidget, "checksTable")
         self.build_button = self.required(QPushButton, "buildButton")
         self.capture_button = self.required(QPushButton, "captureButton")
+        self.cancel_capture = self.required(QPushButton, "cancelCaptureButton")
+        self.cancel_capture.setEnabled(False)
         self.progress = self.required(QProgressBar, "taskProgress")
-        self.allow_resources = self.required(QCheckBox, "allowResourcesCheck")
         self.status_label = self.required(QLabel, "statusLabel")
         self.summary_label = self.required(QLabel, "envSummary")
         self.tools_table = self.required(QTableWidget, "toolsTable")
@@ -207,6 +212,8 @@ class PackerWindow(QMainWindow):
         self.password.textChanged.connect(self._settings_changed)
         self.key_password.textChanged.connect(self._settings_changed)
         self.edits["source"].textChanged.connect(self._source_changed)
+        self.edits["compiled"].textChanged.connect(self._compiled_changed)
+        self.edits["assistant"].textChanged.connect(self._assistant_changed)
         self.edits["app_name"].textChanged.connect(self._app_name_changed)
         self.edits["template"].textChanged.connect(lambda: self.required(QLabel, "templateSummary").setText("模板已变化，请重新检查"))
         self.edits["template"].textChanged.connect(self.sync_builtin_template)
@@ -252,8 +259,24 @@ class PackerWindow(QMainWindow):
     @Slot()
     def _source_changed(self):
         self.source_revision += 1
+        self._auto_source = False
+        if self._unpaired_capture and not self._loading_settings:
+            self._unpaired_capture = False
+            self.set_status("已保留刚捕获的 LC，请核对所选工程", "warning")
+            return
         self.edits["compiled"].clear()
         self.set_status("工程已变化，请重新选择或捕获对应 LC", "warning")
+
+    @Slot()
+    def _compiled_changed(self):
+        self.source_revision += 1
+        self._unpaired_capture = False
+
+    @Slot()
+    def _assistant_changed(self):
+        if self.busy and self._action_name == "捕获新 LC" and not self.cancel.is_set():
+            self.cancel.set()
+            self.append_log("手机助手路径已变化，已停止监听原目录。请重新开始捕获。")
 
     @Slot()
     def _app_name_changed(self):
@@ -292,9 +315,10 @@ class PackerWindow(QMainWindow):
     @Slot()
     def sync_builtin_template(self):
         selected = self.edits["template"].text().strip()
+        selected_path = Path(selected)
+        directory = templates_directory()
         index = next((index for index, item in enumerate(self.builtin_templates)
-                      if selected and Path(selected).resolve() ==
-                      (Path(__file__).parent / "assets/templates" / item["file"]).resolve()), -1)
+                      if selected_path == directory / item["file"]), -1)
         self.template_combo.blockSignals(True)
         self.template_combo.setCurrentIndex(index)
         self.template_combo.blockSignals(False)
@@ -320,13 +344,19 @@ class PackerWindow(QMainWindow):
         try:
             path = template_path(identifier)
         except (OSError, ValueError) as exc:
-            self.required(QLabel, "builtinTemplateDescription").setText(f"内置模板不可用：{exc}；可重新选用或浏览外部模板。")
+            self.show_template_error(str(exc))
             self.required(QPushButton, "useBuiltinTemplateButton").setEnabled(True)
-            self.set_status("内置模板校验失败，请查看模板说明", "error")
             return
         self.edits["template"].setText(str(path))
         self.sync_builtin_template()
         self.set_status("已选用内置模板；请检查模板与 LC 格式及目标设备 ABI")
+
+    def show_template_error(self, message):
+        state = "未切换，仍使用下方原路径" if self.edits["template"].text() else "暂未选择模板"
+        self.required(QLabel, "builtinTemplateDescription").setText(
+            f"{state}。{message}\n可重新选用内置模板或浏览外部 APK。")
+        self.append_log(f"内置模板不可用。{message}")
+        self.set_status(f"内置模板不可用，{state}", "error")
 
     def set_tool_help(self, packages):
         catalog = {package.id: package for package in packages}
@@ -431,6 +461,8 @@ class PackerWindow(QMainWindow):
                        "keystore": "密钥库 (*.p12 *.jks *.keystore)"}
             path, _ = QFileDialog.getOpenFileName(self, "选择文件", current, filters.get(key, "可执行文件和工具 (*.exe *.jar)") + ";;所有文件 (*)")
         if path:
+            if key == "source":
+                self._auto_source = False
             self.edits[key].setText(path)
 
     @Slot()
@@ -448,6 +480,8 @@ class PackerWindow(QMainWindow):
             return
         try:
             settings = load_settings(Path(path))
+            self.source_revision += 1
+            self._unpaired_capture = self._auto_source = False
             self._loading_settings = True
             try:
                 for key, edit in self.edits.items():
@@ -471,6 +505,7 @@ class PackerWindow(QMainWindow):
         self.busy = True
         self._action_name = name
         self.cancel.clear()
+        self.cancel_capture.setEnabled(name == "捕获新 LC")
         self.cancel_install.setEnabled(name == "安装随包工具")
         for button in self._actions:
             button.setEnabled(False)
@@ -498,6 +533,7 @@ class PackerWindow(QMainWindow):
         for button in self._actions:
             button.setEnabled(True)
         self._thread = self._worker = None
+        self.cancel_capture.setEnabled(False)
         self.cancel_install.setEnabled(False)
         if self._pending_environment_check:
             QTimer.singleShot(0, self._run_pending_environment_check)
@@ -511,15 +547,50 @@ class PackerWindow(QMainWindow):
     @Slot()
     def build(self):
         settings, password, key_password = self.settings(), self.password.text(), self.key_password.text()
-        allow = self.allow_resources.isChecked()
         self.go(4)
-        self.start_job("构建签名 APK", lambda log: ("build", build_from_settings(settings, password, key_password, log=log, allow_unverified_resources=allow)))
+        self.start_job("构建签名 APK", lambda log: ("build", build_from_settings(settings, password, key_password, log=log)))
 
     @Slot()
     def capture(self):
         settings, revision = self.settings(), self.source_revision
+
+        def run_capture(log):
+            try:
+                compiled = capture_from_settings(settings, timeout=180, cancel_event=self.cancel, log=log)
+            except CaptureCancelled:
+                compiled = None
+            return "capture", (revision, compiled)
+
         self.go(4)
-        self.start_job("捕获新 LC", lambda log: ("capture", (revision, capture_from_settings(settings, timeout=180, cancel_event=self.cancel, log=log))))
+        self.start_job("捕获新 LC", run_capture)
+
+    def _bind_capture(self, compiled):
+        self.append_log(f"新 LC 已捕获：{compiled.path}\nSHA256：{compiled.sha256}")
+        source = self.edits["source"]
+        selected = source.text().strip()
+        candidate = getattr(compiled, "source_path", None)
+        if not selected or self._auto_source:
+            # Changing the project invalidates the previous LC. Set the new LC last.
+            source.setText(str(candidate) if candidate else "")
+            self._auto_source = bool(candidate)
+            self.edits["compiled"].setText(str(compiled.path))
+            self._unpaired_capture = not candidate
+            if candidate:
+                self.append_log(f"已按本次写入时间自动填入 MQ 脚本：{candidate}\n请在构建前核对工程。")
+                self.set_status("已捕获 LC 并自动填入 MQ 脚本", "success")
+            else:
+                self.append_log("未能唯一匹配本次调试的 .mq。请在“打包配置”点击“选择…”补选对应工程，刚捕获的 LC 会保留。")
+                self.set_status("已捕获 LC，请在打包配置中选择对应工程", "warning")
+            return
+        if candidate and Path(selected).suffix.casefold() == ".mq" and Path(selected) != candidate:
+            self.edits["compiled"].clear()
+            self.append_log(f"本次检测到的脚本与已选工程不同，未绑定新 LC。\n已选：{selected}\n检测到：{candidate}"
+                            "\n请核对脚本，清空工程栏后重新捕获可自动填写。")
+            self.set_status("脚本与所选工程不一致，未绑定新 LC", "warning")
+            return
+        self.edits["compiled"].setText(str(compiled.path))
+        self.append_log(f"保留已选工程：{selected}。请核对它与新 LC 是否对应。")
+        self.set_status("已捕获 LC，保留已选工程", "success")
 
     @Slot()
     def doctor(self):
@@ -592,12 +663,13 @@ class PackerWindow(QMainWindow):
             self.set_status("APK 已生成并通过签名验证", "success")
         elif kind == "capture":
             revision, compiled = result
-            if revision == self.source_revision:
-                self.edits["compiled"].setText(str(compiled.path))
-                self.append_log(f"新 LC 已捕获：{compiled.path}\nSHA256：{compiled.sha256}")
-                self.set_status("LC 已捕获，请确认它对应当前 MQ 脚本 / MQB 工程包", "success")
+            # Cancellation can arrive after the worker queues a successful snapshot.
+            if compiled is None or self.cancel.is_set():
+                self.set_status("已取消本次捕获，未绑定新 LC")
+            elif revision == self.source_revision:
+                self._bind_capture(compiled)
             else:
-                self.append_log("工程在捕获期间已变化，旧结果未绑定；请重新开始捕获。")
+                self.append_log("捕获期间已更换工程、LC 或配置，旧结果未绑定。请重新开始捕获。")
                 self.set_status("已丢弃过时捕获结果，请重新捕获", "warning")
         elif kind == "report":
             self.report_revision, self.report = result
@@ -686,15 +758,23 @@ class PackerWindow(QMainWindow):
         super().closeEvent(event)
 
 
+def create_window(config_path=CONFIG_PATH):
+    errors = []
+    settings = load_settings(config_path, on_template_error=errors.append)
+    for directory in (Path(settings["workspace"]), Path(settings["output"]).parent):
+        directory.mkdir(parents=True, exist_ok=True)
+    window = PackerWindow(settings, config_path)
+    if errors:
+        window.show_template_error(errors[0])
+    return window
+
+
 def run_gui(config_path=CONFIG_PATH):
     application = QApplication.instance() or QApplication(sys.argv[:1])
     application.setApplicationName("LC打包")
     application.setApplicationVersion(__version__)
     application.setStyle("Fusion")
-    settings = load_settings(config_path)
-    for directory in (Path(settings["workspace"]), Path(settings["output"]).parent):
-        directory.mkdir(parents=True, exist_ok=True)
-    window = PackerWindow(settings, config_path)
+    window = create_window(config_path)
     if screen := application.primaryScreen():
         available = screen.availableGeometry()
         window.resize(min(1280, max(960, available.width() - 40)), min(900, max(660, available.height() - 40)))

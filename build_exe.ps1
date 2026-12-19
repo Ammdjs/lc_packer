@@ -1,4 +1,4 @@
-﻿param([string]$OutputDirectory = 'dist\2.1.0-preview.1')
+﻿param([string]$OutputDirectory = 'dist\2.1.0-preview.5')
 
 $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot

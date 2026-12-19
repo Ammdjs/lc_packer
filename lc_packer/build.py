@@ -186,7 +186,9 @@ class BuildService:
         self.timeout, self.runner, self.log = timeout_seconds, runner, log
 
     def build(self, project, template, compiled, output_path, metadata, signing, *, dependency_files=(),
-              allow_unverified_resources=False, acknowledge_unknown_format=False):
+              allow_unverified_resources=True, acknowledge_unknown_format=False):
+        # The legacy resource keyword is accepted for callers of earlier releases.
+        # Both resource types now follow the project without a consent step.
         output = Path(output_path).absolute()
         if output.exists():
             raise BuildError(f"输出文件已存在，拒绝覆盖：{output}")
@@ -208,10 +210,6 @@ class BuildService:
             if not acknowledge_unknown_format:
                 raise BuildError("该 LC/模板格式组合尚未验证，请选择已验证组合")
             warnings.append("LC/模板组合未验证；构建成功不代表脚本能够运行")
-        if project.ui or project.attachments:
-            if not allow_unverified_resources:
-                raise BuildError("此工程含 UIP/附件，当前尚未验证其运行；需明确允许未验证资源后再构建")
-            warnings.append("已原样嵌入 UIP/ATC；UI及附件执行尚未验证")
         if runtime_profile == V46_PROFILE and project.dependencies:
             raise BuildError("4.6 工程的 Import 插件/命令库嵌入尚未验证，暂不支持构建含 Import 依赖的工程")
         dependencies = {Path(path).name.casefold() for path in dependency_files if Path(path).is_file()}

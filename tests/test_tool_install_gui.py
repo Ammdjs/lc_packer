@@ -108,11 +108,8 @@ class PortableToolsGuiTests(unittest.TestCase):
         self.assertEqual({name: settings[name] for name in TOOL_FILES}, self.paths)
 
     def test_built_in_template_is_default_and_explicit_external_choice_is_retained(self):
-        module = self.root / "lc_packer" / "app.py"
-        template = module.parent / "assets/templates/root-510.apk"
-        template.parent.mkdir(parents=True)
-        template.write_bytes(b"public-template")
-        with patch("lc_packer.app.__file__", str(module)):
+        template = Path(__file__).resolve().parents[1] / "lc_packer/assets/templates/root-510.apk"
+        with patch("lc_packer.app.__file__", str(self.root / "_MEI123456/lc_packer/app.py")):
             self.assertEqual(app.default_settings()["template"], str(template))
             config = self.root / "external.json"
             config.write_text(json.dumps({"template": "D:/custom/base.apk"}), encoding="utf-8")

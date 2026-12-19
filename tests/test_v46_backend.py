@@ -10,7 +10,7 @@ import zipfile
 
 from lc_packer.build import BuildError, BuildMetadata, BuildService, BuildTools, prepare_decoded
 from lc_packer.compiler import CompiledScript
-from lc_packer.project import MqbProject
+from lc_packer.project import MqbProject, read_project
 from lc_packer.templates import TemplateInfo
 
 
@@ -190,6 +190,45 @@ class V46BackendTests(unittest.TestCase):
              patch('lc_packer.build.sign_apk', side_effect=sign):
             return BuildService(self.tools, workspace=self.workspace, runner=self.fake_runner).build(
                 self.project, template, self.compiled(), self.root / 'output.apk', self.metadata, None)
+
+    def test_mqb_resources_are_embedded_without_opt_in_or_warnings(self):
+        project = self.root / 'sample.mqb'
+        with zipfile.ZipFile(project, 'w') as archive:
+            archive.writestr('sample.mq', b'TracePrint "hello"')
+            archive.writestr('sample.uip', b'ui\x00\xff')
+            archive.writestr('sample.atc', b'\x00attachment\x80')
+        self.project = read_project(project)
+        result = self.build_candidate()
+        self.assertEqual(result.warnings, ())
+        with zipfile.ZipFile(result.path) as archive:
+            self.assertEqual(archive.read('assets/script.uip'), b'ui\x00\xff')
+            self.assertEqual(archive.read('assets/script.atc'), b'\x00attachment\x80')
+
+    def test_legacy_native_resources_are_embedded_silently_by_default(self):
+        header = b'\x0a\x14legacy'
+        def inspect(path):
+            return self.template(path=path, profile='old-0a14', header=header)
+        source = self.root / 'native.mq'
+        source.write_bytes(b'TracePrint "hello"')
+        service = BuildService(self.tools, workspace=self.workspace, runner=self.fake_runner)
+        for index, (uip, atc) in enumerate(((b'\x00UI', None), (None, b'ATC\xff'), (b'UI', b'ATC'))):
+            with self.subTest(uip=uip, atc=atc):
+                for suffix, data in (('.uip', uip), ('.atc', atc)):
+                    path = source.with_suffix(suffix)
+                    if data is None:
+                        path.unlink(missing_ok=True)
+                    else:
+                        path.write_bytes(data)
+                with patch('lc_packer.build.inspect_template', side_effect=inspect), \
+                     patch('lc_packer.build.sign_apk', side_effect=lambda unsigned, signed, *a, **k:
+                           shutil.copyfile(unsigned, signed)):
+                    result = service.build(read_project(source), inspect(self.template_path),
+                                           self.compiled(header), self.root / f'{index}.apk',
+                                           self.metadata, None)
+                self.assertEqual(result.warnings, ())
+                with zipfile.ZipFile(result.path) as archive:
+                    self.assertEqual(archive.read('assets/script.uip'), uip or b'')
+                    self.assertEqual(archive.read('assets/script.atc'), atc or b'')
 
     def test_profile_acceptance_builds_eflc_without_unknown_acknowledgement(self):
         original = self.template_path.read_bytes()

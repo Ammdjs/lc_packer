@@ -10,6 +10,13 @@ from lc_packer.app import save_settings, load_settings
 
 
 class CliTests(unittest.TestCase):
+    def test_build_no_longer_offers_resource_opt_in_but_accepts_old_invocations(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaises(SystemExit) as exit_code:
+            main(["build", "--allow-unverified-resources", "--help"])
+        self.assertEqual(exit_code.exception.code, 0)
+        self.assertNotIn("--allow-unverified-resources", output.getvalue())
+
     def test_inspect_reports_project_without_executing_source(self):
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp) / "test.mqb"

@@ -44,9 +44,28 @@ class DesktopTests(unittest.TestCase):
             self.assertEqual(data['application_version'], __version__)
             self.assertEqual(data['catalog_packages'], 4)
             self.assertTrue(data['builtin_template_present'])
+            expected = Path(data["application_root"]) / "lc_packer/assets/templates/root-510.apk"
+            self.assertEqual(data.get("default_template_path"), str(expected))
+            self.assertTrue(expected.is_file())
             self.assertTrue(data['tool_installer_ui'])
             self.assertEqual(data['builtin_template_count'], 17)
             self.assertEqual(data['v46_runtime_profile'], 'assistant-4.6-eflc')
+
+    def test_self_test_rejects_a_temporary_default_even_if_the_file_exists(self):
+        os.environ["QT_QPA_PLATFORM"] = "offscreen"
+        from lc_packer.app import default_settings
+        from lc_packer.desktop import self_test
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "result.json"
+            temporary = Path(tmp) / "_MEI98765/lc_packer/assets/templates/root-510.apk"
+            temporary.parent.mkdir(parents=True)
+            temporary.touch()
+            settings = {**default_settings(), "template": str(temporary)}
+            with patch("lc_packer.app.default_settings", return_value=settings):
+                self.assertEqual(self_test(report), 2)
+            data = json.loads(report.read_text(encoding="utf-8"))
+            self.assertFalse(data["ok"])
+            self.assertEqual(data["default_template_path"], str(temporary))
 
     def test_external_path_cleanup_keeps_user_tools(self):
         from lc_packer.runtime import external_tool_path

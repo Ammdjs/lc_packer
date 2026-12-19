@@ -3,16 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import hashlib
 from pathlib import Path
 import zipfile
 
+from .builtin_templates import TemplateError, read_template
 from .project import _open_archive, _validated_members
 from .runtime_profiles import RuntimeProfileError, V46_PROFILE, classify_runtime
-
-
-class TemplateError(ValueError):
-    """The selected file is not a usable or safely inspectable APK template."""
 
 
 def supported_format_pair(template_header: bytes | TemplateInfo, compiled_header: bytes) -> bool:
@@ -38,7 +34,7 @@ def inspect_template(path: Path) -> TemplateInfo:
     """Report the architecture and script placeholders of an APK or APKM ZIP."""
     path = Path(path)
     try:
-        data = path.read_bytes()
+        data, digest = read_template(path)
     except OSError as exc:
         raise TemplateError(f"Cannot open template: {path}") from exc
     with _open_archive(data, TemplateError) as archive:
@@ -81,4 +77,4 @@ def inspect_template(path: Path) -> TemplateInfo:
                 raise TemplateError("Cannot read template payload header") from exc
     return TemplateInfo(path, tuple(sorted(abis, key=str.casefold)), tuple(script_assets), header,
                         runtime_profile=runtime_profile,
-                        template_sha256=hashlib.sha256(data).hexdigest())
+                        template_sha256=digest)
